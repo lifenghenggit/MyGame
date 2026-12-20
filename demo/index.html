@@ -2,40 +2,50 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · 接力战</title>
+<title>猫街 King · v0.2</title>
 <style>
 *{box-sizing:border-box}
-body{margin:auto;max-width:480px;background:#f3f4ee;color:#182c29;font:15px/1.55 system-ui;padding:16px}
-header,nav,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
-h1{font-size:24px;margin:0} h2{font-size:16px;margin:16px 0 8px}
-button,select{font:inherit;color:inherit;padding:10px;border:1px solid #ccd3cb;background:white;border-radius:9px;touch-action:manipulation}
-button{cursor:pointer;font-weight:650} button:disabled{opacity:.5;cursor:default}
-nav button{flex:1;padding:9px 0}
-section{background:#173932;color:white;border-radius:15px;padding:15px;margin:14px 0}
-#arena{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-progress{width:100%;height:14px;accent-color:#b6ed7a}
-#log{font-size:13px;min-height:42px;color:#ccdfd9;margin:12px 0}
-#action{width:100%;background:#c4f583;border:0;color:#18372e;font-size:17px}
-#action.wait{background:#eee}
-#team .row{padding:7px 0;border-bottom:1px solid #d8ded6}
-select{min-width:90px} small{color:#506660}
-#hint{margin:8px 0} #reset{font-size:13px}
-details{margin-top:16px;font-size:13px}
+body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
+h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-1px}h1 i{color:#ce502f}h2{font-size:18px}
+button,select{font:inherit;color:inherit;border:1px solid #d7d1c4;background:#fffdf6;border-radius:12px;padding:10px;cursor:pointer;touch-action:manipulation;font-weight:650}
+button:disabled{opacity:.5;cursor:default}button:active{transform:scale(.97)}
+header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:7px}
+small,footer{font-size:12px;color:#656860}
+#money{background:#ffda78;padding:6px 13px;border-radius:22px;font-weight:bold}
+nav{margin:14px 0}nav button,.row>button{flex:1}
+.active,.dark{background:#213e36;color:white;border-color:#213e36}
+.cta{background:#ffcf54;border-color:#edb641;color:#242923}
+.card,dialog{border:1px solid #ded9ca;background:#fffdf7;color:inherit;border-radius:18px;padding:14px;margin:10px 0}
+.card>*+*,dialog>*+*{margin-top:10px}
+#guide{background:#213e36;color:white;border-radius:16px;padding:13px 16px;margin-top:14px}
+#guide b{color:#ffda78}
+#map{position:relative;overflow:hidden;background:repeating-linear-gradient(0deg,#dce4cf 0 52px,#d1dac5 52px 54px);border:1px solid #c8d1be;border-radius:20px;margin:10px 0;padding:12px 6%;display:grid;grid-template-columns:44% 44%;justify-content:space-between;gap:12px}
+#map:before{content:"";position:absolute;inset:0 46%;background:#cbc6b9;border-inline:4px solid #ede7d8}
+.cat{position:relative;display:inline-block;width:42px;height:34px;border-radius:45%;background:var(--fur);border:2px solid #332e28;line-height:29px;text-align:center;color:#302a25;font:bold 15px/29px monospace;isolation:isolate;margin-top:7px}
+.cat:before,.cat:after{content:"";position:absolute;top:-7px;width:12px;height:13px;background:var(--fur);border:2px solid #332e28;border-bottom:none;z-index:-1}
+.cat:before{left:0;transform:skewY(32deg);border-radius:5px 8px 0 0}
+.cat:after{right:0;transform:skewY(-32deg);border-radius:8px 5px 0 0}
+.walk{animation:walk 4s ease-in-out infinite alternate;position:relative;text-align:center}
+.walk:nth-child(even){animation-direction:alternate-reverse}
+.walk button{font-size:13px;padding:5px 8px;min-width:100px;box-shadow:0 3px #0001}
+.walk small{display:block}.rare{background:#ffe6a8;border:2px solid #c27e24}
+@keyframes walk{from{transform:translate(-6%,2px)}to{transform:translate(6%,-3px)}}
+@media(prefers-reduced-motion:reduce){.walk{animation:none}}
+footer{text-align:center;margin-top:20px}a{color:inherit}
+dialog{margin:auto;width:min(92%,420px);max-height:93dvh}
+dialog::backdrop{background:#122b26aa}
+.full{width:100%}
+#tap{font-size:21px;height:80px}
+progress{width:100%;accent-color:#278769}
+#arena>div{flex:1;min-width:0}
+#msg{min-height:48px}
+ol{font-size:13px;padding-left:22px}
 </style>
-<header><h1>猫街 King</h1><button id="reset">重置试玩</button></header>
-<p id="hint"></p>
-<nav id="levels"></nav>
-<section>
-<div id="arena"></div>
-<div id="log" role="status"></div>
-<button id="action"></button>
-</section>
-<div id="special" class="row"></div>
-<h2>出战顺序 · 选择同伴可互换位置</h2>
-<div id="team"></div>
-<details><summary>查看战报与玩法</summary>
-每拍双方同时攻击，胜者保留余血。下拉选择替补或交换位置，阿橘固定压轴。刷新页面会清空进度。
-<ol id="history"></ol></details>
-<footer><small>© lifenghenggit · 仅限个人试玩，欢迎分享链接 · <a href="LICENSE.txt">试玩许可</a></small></footer>
-<script src="config.js"></script><script src="rules.js"></script><script src="app.js"></script>
+<header><h1>猫街 <i>King</i></h1><small>v0.2</small><span id="money"></span></header>
+<div id="guide"></div>
+<nav></nav>
+<main></main>
+<footer>本次试玩刷新即重置 · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
+<dialog></dialog>
+<script src="config.js?v=2"></script><script src="rules.js?v=2"></script><script src="app.js?v=2"></script>
 </html>

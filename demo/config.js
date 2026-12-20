@@ -1,20 +1,16 @@
 const config = {
-  cats: {
-    花姐: {hp:5, atk:2, pass:5},
-    黑仔: {hp:6, atk:2, burst:5},
-    刀哥: {hp:9, atk:3},
-    阿橘: {hp:10, atk:4},
-    小白: {hp:8, atk:4, burst:4},
-    肥彪: {hp:22, atk:6, pass:4},
-    路猫: {hp:4, atk:2},
-    守卫: {hp:12, atk:4}
-  },
-  levels: {
-    门口: ['守卫','守卫','守卫','守卫'],
-    小巷: ['路猫','路猫','路猫','小白'],
-    街头: ['守卫','守卫','守卫','肥彪']
-  },
-  upgrade: {hp:36, atk:13},
-  windowMs: 600
+  hero: {name:'阿橘', hp:24, atk:8, color:'#ffab54'},
+  breeds: [
+    ['小白','#fff9e8'],['狸花','#bf9472'],['奶牛','#f4f1e7'],
+    ['灰仔','#a9bacc'],['三花','#f6b17b']
+  ],
+  // 地盘、头领、生命、攻击、守卫数、每十秒收入
+  streets: [
+    ['纸箱巷','肥彪',26,6,1,1],
+    ['便利店','黑仔',45,11,2,2],
+    ['海鲜街','刀哥',95,22,3,4]
+  ],
+  prices: {attack:8, health:8, boost:32},
+  rare:0.12, windowMs:850, refreshMs:20000, incomeMs:10000
 }
-if (typeof module !== 'undefined') module.exports = config
+if(typeof module!=='undefined') module.exports=config
