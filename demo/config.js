@@ -11,6 +11,7 @@ const config = {
     ['海鲜街','刀哥',95,22,3,4]
   ],
   prices: {attack:8, health:8, boost:32},
+  cap:10, cycle:72*3600000, adMs:3000, modes:["反应出爪","时机对拳","鱼干拔河","猫猫猜拳"],
   rare:0.12, windowMs:850, refreshMs:20000, incomeMs:10000
 }
 if(typeof module!=='undefined') module.exports=config

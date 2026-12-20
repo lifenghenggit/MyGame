@@ -67,15 +67,33 @@ function createGame(cfg, random=Math.random) {
     l.since=now
     return true
   }
+  const count=name=>cats.filter(c=>c.name===name).length
+  function enemies(l){
+    const wave=l.unstable?l.wave:0
+    return [...l.guards,l.boss].map((c,i)=>({
+      ...c,name:wave?(i===l.guards.length?'新老大':'新打手'):c.name,
+      hp:Math.ceil(c.hp*(1+wave*.25)),atk:Math.ceil(c.atk*(1+wave*.25))
+    }))
+  }
   function collect(now){
+    let changed=false
+
     for(const l of lands){
+      if(l.owned && now>=l.next){
+        const waves=1+Math.floor((now-l.next)/cfg.cycle)
+        l.wave+=waves
+        l.next+=waves*cfg.cycle
+        l.unstable=true
+        changed=true
+      }
       if(!l.worker) continue
       const ticks=Math.floor((now-l.since)/cfg.incomeMs)
       if(ticks>0){
-        state.fish+=ticks*l.rate
+        state.fish+=ticks*l.rate*(l.unstable ? .5 : 1)
         l.since+=ticks*cfg.incomeMs
       }
     }
+    return changed
   }
   function recall(l,now){
     collect(now)
@@ -84,23 +102,42 @@ function createGame(cfg, random=Math.random) {
   // 每次开战创建一次结算函数，跳过演出和正常结束共用。
   function encounter(target){
     let done=false
-    return result=>{
+    const challenged=target.unstable && target.wave
+    return (result,now=Date.now())=>{
       if(done) return
       done=true
       const land=lands.includes(target)
       const win=result===1
       const reward=win?(land?12:8):2
       state.fish+=reward
-      let recruit
+      let recruit,secured=false
+      if(land && win && challenged && challenged===target.wave && target.unstable){
+        secured=true
+        target.unstable=false
+      }
       if(win && land && !target.owned){
-        target.owned=true
+        Object.assign(target,{owned:true,wave:0,next:now+cfg.cycle,unstable:false})
         recruit={...target.boss,id:++serial}
-      }else if(win && !land && !cats.includes(target)) recruit=target
+      }else if(win && !land && !cats.includes(target) && count(target.name)<cfg.cap) recruit=target
       if(recruit) cats.push(recruit)
-      return {reward,recruit}
+      return {reward,recruit,secured}
     }
   }
-  return Object.assign(state,{spawn,train,idle,assign,collect,recall,encounter})
+  function snapshot(){
+    return {hero,cats,serial,fish:state.fish,squad:squad.map(c=>c.id),
+      lands:lands.map(({owned,wave,next,unstable,worker})=>({owned,wave,next,unstable,worker:worker?.id}))}
+  }
+  function restore(data,now){
+    Object.assign(hero,data.hero)
+    cats.push(...data.cats)
+    const find=id=>cats.find(c=>c.id===id)
+    squad.push(...data.squad.map(find))
+    serial=data.serial
+    state.fish=data.fish
+    data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
+    collect(now)
+  }
+  return Object.assign(state,{snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter})
 }
 function strike(me,foe,delay,limit){
   const ok=hit(delay,limit)

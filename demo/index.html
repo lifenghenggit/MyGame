@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · v0.2</title>
+<title>猫街 King · v0.3</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -40,12 +40,17 @@ progress{width:100%;accent-color:#278769}
 #arena>div{flex:1;min-width:0}
 #msg{min-height:48px}
 ol{font-size:13px;padding-left:22px}
+
+.track{height:28px;background:linear-gradient(90deg,#efdcd3 35%,#83d7a2 35% 65%,#efdcd3 65%);border-radius:8px}
+#needle{height:100%;width:5px;background:#213e36;position:relative}
+.warn{color:#af351d;font-weight:700}
+#tap{user-select:none}
 </style>
-<header><h1>猫街 <i>King</i></h1><small>v0.2</small><span id="money"></span></header>
+<header><h1>猫街 <i>King</i></h1><small>v0.3</small><span id="money"></span></header>
 <div id="guide"></div>
 <nav></nav>
 <main></main>
-<footer>本次试玩刷新即重置 · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
+<footer><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <dialog></dialog>
-<script src="config.js?v=2"></script><script src="rules.js?v=2"></script><script src="app.js?v=2"></script>
+<script src="config.js?v=3"></script><script src="rules.js?v=3"></script><script src="app.js?v=3"></script>
 </html>
