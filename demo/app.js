@@ -58,11 +58,15 @@ function render(next=page){
   $('nav').innerHTML=tabs.map((n,i)=>btn(n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
 }
+function countdown(now){
+  const seconds=Math.max(0,Math.ceil((refresh-now)/1000))
+  return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
+}
 function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
     btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.burst?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
-  return row('<h2>街头寻猫</h2><small><span id="seconds">'+Math.max(0,Math.ceil((refresh-Date.now())/1000))+'</span> 秒后刷新</small>')+
+  return row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>金色为中级 · 点猫查看对手</small>'+btn('▶ 模拟广告刷新','ad'))+
     card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
@@ -298,6 +302,6 @@ setInterval(()=>{
     if(page===0) render()
     else save()
   }
-  if($('#seconds')) $('#seconds').textContent=Math.max(0,Math.ceil((refresh-now)/1000))
+  if($('#seconds')) $('#seconds').textContent=countdown(now)
 },500)
 render()
