@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>猫街 King · 接力战</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:480px;background:#f3f4ee;color:#182c29;font:15px/1.55 system-ui;padding:16px}
+header,nav,.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
+h1{font-size:24px;margin:0} h2{font-size:16px;margin:16px 0 8px}
+button,select{font:inherit;color:inherit;padding:10px;border:1px solid #ccd3cb;background:white;border-radius:9px;touch-action:manipulation}
+button{cursor:pointer;font-weight:650} button:disabled{opacity:.5;cursor:default}
+nav button{flex:1;padding:9px 0}
+section{background:#173932;color:white;border-radius:15px;padding:15px;margin:14px 0}
+#arena{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+progress{width:100%;height:14px;accent-color:#b6ed7a}
+#log{font-size:13px;min-height:42px;color:#ccdfd9;margin:12px 0}
+#action{width:100%;background:#c4f583;border:0;color:#18372e;font-size:17px}
+#action.wait{background:#eee}
+#team .row{padding:7px 0;border-bottom:1px solid #d8ded6}
+select{min-width:90px} small{color:#506660}
+#hint{margin:8px 0} #reset{font-size:13px}
+details{margin-top:16px;font-size:13px}
+</style>
+<header><h1>猫街 King</h1><button id="reset">重置试玩</button></header>
+<p id="hint"></p>
+<nav id="levels"></nav>
+<section>
+<div id="arena"></div>
+<div id="log" role="status"></div>
+<button id="action"></button>
+</section>
+<div id="special" class="row"></div>
+<h2>出战顺序 · 选择同伴可互换位置</h2>
+<div id="team"></div>
+<details><summary>查看战报与玩法</summary>
+每拍双方同时攻击，胜者保留余血。下拉选择替补或交换位置，阿橘固定压轴。刷新页面会清空进度。
+<ol id="history"></ol></details>
+<script src="config.js"></script><script src="rules.js"></script><script src="app.js"></script>
+</html>
