@@ -28,7 +28,7 @@ for(const target of [first,l]){
   settle(-1)
   assert.equal(settle(1),undefined)
 }
-assert.equal(g.fish,4)
+assert.equal(g.fish,2)
 assert.equal(g.cats.length,0)
 for(const cat of [first,second]) g.encounter(cat)(1)
 g.squad.push(first)
@@ -112,7 +112,7 @@ for(const skill of ['重爪','猫王威压','九条命','兄弟撑腰','偷吃�
 assert.equal(battle([{...c(20,3),skills:['chain']}],[c(1,8)]).frames[0].pair[0].hp,18)
 console.log('v0.4 规则通过')
 
-// 只用五只首批街猫、胜利收益和复战验证完整成长路线。
+// 用五只首批街猫、派遣和复战验证完整成长路线。
 const run=createGame(config,()=>.5)
 for(let i=0;i<5;i++){
   const cat=run.spawn(),me={...run.hero},enemy={...cat}
@@ -123,9 +123,10 @@ for(let i=0;i<5;i++){
 function learn(){
   for(const [id] of config.skills)run.unlock(id)
 }
+let clock=0
 function challenge(land,action){
   const result=battle([...run.squad,run.hero],run.enemies(land,action)).result
-  run.encounter(land,action)(result,0)
+  run.encounter(land,action)(result,clock)
   learn()
   return result
 }
@@ -135,10 +136,13 @@ for(const land of run.lands){
   for(const action of ['fight','rank','rank','rank','rank','rank']){
     while(challenge(land,action)!==1){
       assert.ok(++retries<100)
+      clock+=30000
+      run.collect(clock)
       if(run.lands[0].owned)challenge(run.lands[0],'fight')
-      while(run.fish>=8)run.train(run.hero.level%2?'attack':'health')
+      while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
     }
     if(action==='fight'){
+      run.assign(land,run.cats.find(run.idle),clock)
       run.squad.shift()
       run.squad.push(run.cats.at(-1))
     }
@@ -150,7 +154,7 @@ console.log('三地永久统治，全技能解锁，重试次数',retries)
 
 // 用真实收服和复战奖励补足三级门槛。
 for(let i=0;i<5;i++) run.encounter(run.spawn())(1,0)
-for(let i=0;i<20;i++) challenge(run.lands[0],'fight')
+for(let i=0;i<3;i++){clock+=60000;run.collect(clock);learn()}
 for(const skill of config.skills){
   const t=run.tier(skill)
   assert.equal(t.level,3,t.name)
@@ -191,7 +195,60 @@ for(const level of [1,2,3]){
   assert.equal(duel('chain',c(1,70))[0].pair[0].hp,[60,70,80][i])
   assert.equal(duel('shadow',m)[0].hits[0],[30,35,40][i])
   assert.equal(duel('rage',c(100,50))[1].hits[0],[30,33,36][i])
-  assert.equal(duel('leech',c(1,20))[0].pair[0].hp,[84,85,86][i])
+  assert.equal(duel('leech',c(20,20))[0].pair[0].hp,[84,85,86][i])
   assert.equal(battle([m,hero('guard')],[c(10,30)]).frames[1].pair[0].hp,[85,90,95][i])
 }
 console.log('v0.5 八项技能三级战斗、满级、存档与门槛通过')
+
+// v0.6: no overkill healing, costs and payouts, talent timing, endgame.
+assert.equal(battle([{...c(100,20),skills:['leech']}],[m]).frames[0].pair[0].hp,100)
+assert.equal(battle([{...c(100,20),skills:['leech']}],[c(1,20)]).frames[0].pair[0].hp,81)
+const econ=createGame(config,()=>.1)
+assert.equal(econ.trial(true),null)
+assert.equal(econ.trial().result,-1)
+assert.equal(econ.awaken('life'),false)
+const alley=econ.lands[0]
+assert.equal(econ.encounter(alley)(-1,0).reward,2)
+assert.equal(econ.encounter(alley)(-1,29999).reward,0)
+assert.equal(econ.encounter(alley)(-1,30000).reward,2)
+assert.equal(econ.encounter(alley)(1,30001).reward,16)
+assert.equal(econ.encounter(alley)(1,30002).reward,2)
+assert.equal(econ.encounter(alley)(1,60001).reward,0)
+assert.equal(econ.encounter(alley)(1,60002).reward,2)
+assert.equal(econ.price(),8)
+assert.ok(econ.train('attack'))
+assert.equal(econ.price(),10)
+const earn={...econ.spawn(),talent:'招财'}
+econ.encounter(earn)(1,61000)
+econ.assign(alley,earn,61000)
+assert.equal(econ.revenue(alley),2.25)
+const relay=(talent)=>battle([{...m,talent},c(10,10)],[c(50,6)]).frames[1]
+assert.equal(relay('传功').hits[0],16)
+assert.equal(relay('破甲').hits[0],16)
+assert.equal(relay('护主').pair[0].hp,7)
+const starter={...c(10,10),talent:'接棒'}
+assert.equal(battle([m,starter],[c(50,6)]).frames[1].hits[0],18)
+assert.equal(battle([starter,m],[c(50,6)]).frames[0].hits[0],10)
+assert.deepEqual(battle([{...m,talent:'截击'}],[m]).frames[0].hits,[2,0])
+assert.ok(run.awaken('life') && run.awaken('punch'))
+assert.equal(run.awaken('punch'),false)
+const champ={...c(10,10),skills:['punch','life'],ranks:{punch:3,life:3},awake:run.hero.awake}
+assert.deepEqual(battle([champ],[m,m,m]).frames.map(t=>t.hits[0]),[30,30,30])
+assert.equal(battle([champ],[c(1000,100)]).frames.length,3)
+let waits=0
+while(run.trial().result!==1){
+  assert.ok(++waits<=30)
+  clock+=60000
+  run.collect(clock)
+  while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
+}
+const final=run.trial()
+assert.equal(final.settle().reward,100)
+assert.equal(final.settle(),undefined)
+assert.equal(run.trial().settle().reward,0)
+assert.equal(run.trial(true).result,1)
+run.trial(true).settle()
+const save=createGame(config)
+save.restore(JSON.parse(JSON.stringify(run.snapshot())),clock)
+assert.ok(save.records.crowned && save.records.solo && save.hero.awake.punch)
+console.log('v0.6 加冕与一猫镇全城通过，额外经营分钟',waits)

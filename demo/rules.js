@@ -24,12 +24,18 @@ function battle(left,right) {
       const foe=pair[1-i]
       let damage=c.atk
       const note=s=>notes.push(c.name+' · '+s)
+      if(first && c.talent==='接棒' && teams[i].length<sizes[i]){
+        c.atk+=percent(c.base,80)
+        damage=c.atk
+        note('接棒 · 攻击 '+c.atk)
+      }
       if(first && c.skills.includes('guard')){
-        c.shield=percent(c.max*(sizes[i]-teams[i].length),power(c,'guard'))
+        c.shield+=percent(c.max*(sizes[i]-teams[i].length),power(c,'guard'))
         if(c.shield) note('兄弟撑腰 护盾 +'+c.shield)
       }
       if(first && c.burst){damage+=c.burst;note('首击 +'+c.burst)}
-      if(first && c.skills.includes('punch')){damage=percent(damage,power(c,'punch'));note('重爪')}
+      if(first && c.talent==='截击'){damage*=2;note('截击')}
+      if((first || (c.awake?.punch && c.lastFoe!==foe)) && c.skills.includes('punch')){damage=percent(damage,power(c,'punch'));note(c.awake?.punch?'连环重爪':'重爪')}
       if(c.name==='黑仔' && c.lastFoe!==foe){
         damage=Math.ceil(damage*2.5)
         note('偷袭')
@@ -43,28 +49,49 @@ function battle(left,right) {
         damage=percent(damage,100+power(c,'rage'))
         note('老大震怒')
       }
+      if(foe.exposed){damage=percent(damage,160);note('破甲增伤')}
       if(royal[1-i]){
         damage=percent(damage,100-royal[1-i])
         notes.push('猫王威压')
+      }
+      if(foe.talent==='截击' && !foe.blocked){
+        foe.blocked=true
+        notes.push(foe.name+' · 截击格挡')
+        return 0
       }
       return damage
     })
     // 双方先结算伤害与复活，再判定击杀和回复。
     pair.forEach((c,i)=>{
+      c.lost=Math.min(c.hp,Math.max(0,hits[1-i]-c.shield))
       const block=Math.min(c.shield,hits[1-i])
       c.shield-=block
       c.hp=Math.max(0,c.hp-hits[1-i]+block)
-      if(!c.hp && c.skills.includes('life') && !c.revived){
-        c.revived=true
+      if(!c.hp && c.skills.includes('life') && (c.revived||0)<(c.awake?.life?2:1)){
+        c.revived=(c.revived||0)+1
         c.hp=percent(c.max,power(c,'life'))
-        notes.push('九条命 · 复活')
+        notes.push('九条命 · 第 '+c.revived+' 次复活')
       }
     })
     pair.forEach((c,i)=>{
       if(!c.hp){
         teams[i].shift()
         notes.push(c.name+' 退场')
-        if(c.pass && teams[i].length) teams[i][0].atk+=c.pass
+        const next=teams[i][0],leader=teams[i].at(-1)
+        if(next && c.pass) next.atk+=c.pass
+        if(next && c.talent==='传功'){
+          next.atk+=percent(next.base,60)
+          notes.push('传功 → '+next.name+' 攻击 '+next.atk)
+        }
+        if(leader && c.talent==='护主'){
+          const bonus=percent(leader.max,30)
+          leader.shield+=bonus
+          notes.push('护主 → '+leader.name+' 护盾 +'+bonus)
+        }
+        if(c.talent==='破甲' && pair[1-i].hp){
+          pair[1-i].exposed=true
+          notes.push('破甲 → '+pair[1-i].name)
+        }
         return
       }
       const heal=(n,title)=>{
@@ -73,7 +100,7 @@ function battle(left,right) {
         if(amount) notes.push(c.name+' · '+title+' +'+amount)
       }
       if(c.name==='肥彪' && c.turn%3===0) heal(c.max*.2,'干饭时间')
-      if(c.skills.includes('leech')) heal(percent(hits[i],power(c,'leech')),'偷吃鱼干')
+      if(c.skills.includes('leech')) heal(percent(pair[1-i].lost,power(c,'leech')),'偷吃鱼干')
       if(!pair[1-i].hp){
         if(c.name==='刀哥'){
           c.atk=c.base+Math.ceil(c.base*.4*++c.kills)
@@ -102,21 +129,71 @@ function createGame(cfg, random=Math.random) {
     boss:{name:boss,hp,atk,grade:'高级',color:['#ffbe74','#899db0','#e99e82'][i]},
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
-  const state={hero,cats,squad,lands,fish:0}
+  const economy=cfg.economy
+  const records={best:0,crowned:false,solo:false,lossAt:0}
+  const state={hero,cats,squad,lands,fish:0,records}
+  const talents=Object.keys(cfg.talents)
+  function price(){return economy.base+(hero.level-1)*economy.step}
+  function awakening(id){
+    const def=cfg.awaken[id]
+    if(!def)return null
+    const total=lands.reduce((n,l)=>n+(l.rank||0),0)
+    const active=!!hero.awake?.[id]
+    return {...def,total,active,ready:!active && skillLevel(hero,id)===3 && total>=def.rank}
+  }
+  function awaken(id){
+    if(!awakening(id)?.ready)return false
+    hero.awake??={}
+    hero.awake[id]=true
+    return true
+  }
+  function trial(solo=false){
+    if(solo && !records.crowned)return null
+    const enemies=solo?lands.map(l=>l.boss):[cfg.monarch]
+    const report=battle(solo?[hero]:[...squad,hero],enemies)
+    let done=false
+    function settle(){
+      if(done)return
+      done=true
+      const win=report.result===1
+      if(solo){
+        if(win) records.solo=true
+        return {reward:0,notice:win?'一猫镇全城！阿橘独自击败三位头领。':'挑战失败，试试觉醒连环重爪。'}
+      }
+      const remaining=report.frames.at(-1).pair[1].hp
+      const damage=cfg.monarch.hp-remaining
+      records.best=Math.max(records.best,damage)
+      const reward=win&&!records.crowned?economy.crown:0
+      if(win)records.crowned=true
+      state.fish+=reward
+      return {reward,notice:win?'加冕猫街 King！已解锁「一猫镇全城」。':'猫王剩余 '+remaining+' 血 · 最佳伤害 '+records.best+'。试试把传功放在阿橘前面。'}
+    }
+    return {...report,settle}
+  }
   function spawn(){
     const [name,color]=cfg.breeds[Math.floor(random()*cfg.breeds.length)]
     const rare=random()<cfg.rare
     const roll=()=>.65+random()*.35+(rare ? .18 : 0)
     return {name,color,id:++serial,grade:rare?'中级':'普通',
-      hp:Math.round(hero.hp*roll()),atk:Math.round(hero.atk*roll()),burst:rare?5:0}
+      hp:Math.round(hero.hp*roll()),atk:Math.round(hero.atk*roll()),burst:rare?5:0,talent:talents[Math.floor(random()*talents.length)]}
+  }
+  // 训练时补齐老街猫的属性下限，不覆盖更好的随机值。
+  function mentor(){
+    for(const cat of cats){
+      if(cat.grade==='高级')continue
+      const floor=cat.grade==='中级'?75:60
+      cat.hp=Math.max(cat.hp,percent(hero.hp,floor))
+      cat.atk=Math.max(cat.atk,percent(hero.atk,floor))
+    }
   }
   function train(key){
-    const cost=cfg.prices[key]
+    const cost=['attack','health'].includes(key)?price():0
     if(!cost || state.fish<cost) return false
     state.fish=Math.round((state.fish-cost)*100)/100
     hero.level++
     if(key==='attack') hero.atk+=3
     else hero.hp+=10
+    mentor()
     return true
   }
   function idle(c){
@@ -190,7 +267,7 @@ function createGame(cfg, random=Math.random) {
     if(!l.worker)return 0
     const p=l.fame
     const factor=p>=100?1.5:p>=80?1.2:p>=50?1:p>=30?.75:p>0?.5:.2
-    return Math.round(100*l.rate*factor*(1+l.rank*.2)*(l.worker.name==='肥彪'?1.3:1))/100
+    return Math.round(100*l.rate*factor*(1+l.rank*.2)*(l.worker.name==='肥彪'?1.3:l.worker.talent==='招财'?1.5:1))/100
   }
   function update(l,now){
     if(!l.owned || permanent(l))return false
@@ -223,15 +300,25 @@ function createGame(cfg, random=Math.random) {
     collect(now)
     l.worker=null
   }
+  function payout(target,action,now){
+    const i=lands.indexOf(target)
+    if(i<0)return economy.street
+    if(!target.owned)return economy.first[i]
+    if(action==='rank')return permanent(target)?0:economy.rank[i]
+    if(action==='raid')return target.raid?economy.raid:0
+    return now<(target.replayAt||0)?0:economy.replay[i]
+  }
   function encounter(target,action='fight'){
     let done=false
     return (result,now=Date.now())=>{
       if(done)return
       done=true
       const land=lands.includes(target),win=result===1
-      const reward=win?(land?(action==='raid'?24:12):8):2
+      const reward=win?payout(target,action,now):now>=records.lossAt?economy.loss:0
+      if(!win && reward) records.lossAt=now+economy.cooldown
+      if(win && land && target.owned && action==='fight' && reward)target.replayAt=now+economy.cooldown
       state.fish=Math.round(100*(state.fish+reward))/100
-      let recruit,notice=''
+      let recruit,notice=reward?'':win?'复战奖励冷却中，可继续练习。':'保底冷却中，30 秒内仅发一次。'
       if(win && land && !target.owned){
         Object.assign(target,{owned:true,rank:0,fame:100,updated:now,raid:null})
         schedule(target,now)
@@ -252,19 +339,23 @@ function createGame(cfg, random=Math.random) {
       }else if(win && !land && !cats.includes(target) && count(target.name)<cfg.cap)recruit=target
       if(recruit){
         cats.push(recruit)
+        mentor()
         for(const key of [land?'boss':'street',recruit.name])totals[key]=(totals[key]||0)+1
       }
       return {reward,recruit,notice}
     }
   }
   function snapshot(){
-    return {hero,cats,serial,totals,fish:state.fish,squad:squad.map(c=>c.id),
-      lands:lands.map(({owned,rank,fame,updated,next,raid,worker})=>({owned,rank,fame,updated,next,raid,worker:worker?.id}))}
+    return {hero,cats,serial,totals,records,fish:state.fish,squad:squad.map(c=>c.id),
+      lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,worker})=>({owned,rank,fame,updated,next,raid,replayAt,worker:worker?.id}))}
   }
   function restore(data,now){
     Object.assign(hero,data.hero)
+    Object.assign(records,data.records)
     Object.assign(totals,data.totals)
     cats.push(...data.cats)
+    for(const c of cats)if(c.grade!=='高级' && !c.talent)c.talent=talents[c.id%talents.length]
+    mentor()
     const find=id=>cats.find(c=>c.id===id)
     squad.push(...data.squad.map(find))
     serial=data.serial
@@ -273,7 +364,7 @@ function createGame(cfg, random=Math.random) {
     collect(now)
   }
   return Object.assign(state,{snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
-    permanent,progress,tier,unlock,revenue,decay})
+    price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){
   const ok=hit(delay,limit)
