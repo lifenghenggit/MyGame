@@ -79,9 +79,9 @@ function battle(left,right) {
         notes.push(c.name+' 退场')
         const next=teams[i][0],leader=teams[i].at(-1)
         if(next && c.pass) next.atk+=c.pass
-        if(next && c.talent==='传功'){
-          next.atk+=percent(next.base,60)
-          notes.push('传功 → '+next.name+' 攻击 '+next.atk)
+        if(next && ['传功','倾囊相授'].includes(c.talent)){
+          next.atk+=percent(next.base,c.talent==='传功'?60:100)
+          notes.push(c.talent+' → '+next.name+' 攻击 '+next.atk)
         }
         if(leader && c.talent==='护主'){
           const bonus=percent(leader.max,30)
@@ -133,6 +133,55 @@ function createGame(cfg, random=Math.random) {
   const records={best:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
+  const common=talents.filter(t=>!cfg.exclusive.includes(t))
+  function rollTalent(ordinary=false){
+    const pool=ordinary?talents:common
+    return pool[Math.floor(random()*pool.length)]
+  }
+  function authority(){
+    const values={all:(totals.street||0)+(totals.boss||0),land:lands.filter(l=>l.owned).length,
+      rank:lands.reduce((n,l)=>n+(l.rank||0),0),fixed:lands.filter(permanent).length,crown:+records.crowned}
+    let limit=3
+    const goals=cfg.goals.map(([name,key,need,bonus])=>{
+      const value=values[key],done=value>=need
+      if(done)limit+=bonus
+      return {name,value,need,bonus,done}
+    })
+    return {limit,goals,title:cfg.titles[[3,4,5,6,7,8,9,10,12,15].filter(n=>limit>=n).length-1]}
+  }
+  function candidates(){
+    const c=state.pending
+    if(!c)return []
+    return count(c.name)>=cfg.cap?cats.filter(x=>x.name===c.name):cats.slice()
+  }
+  function refund(){
+    state.fish=Math.round((state.fish+cfg.refund)*100)/100
+  }
+  function dismiss(cat){
+    if(!idle(cat))return false
+    cats.splice(cats.indexOf(cat),1)
+    refund()
+    return true
+  }
+  function resolve(old=null,now=Date.now()){
+    const c=state.pending
+    if(!c || (old && !candidates().includes(old)))return false
+    if(old){
+      collect(now)
+      const l=lands.find(x=>x.worker===old)
+      if(l)recall(l,now)
+      cats[cats.indexOf(old)]=c
+      if(l)assign(l,c,now)
+      const i=squad.indexOf(old)
+      if(i>=0)squad[i]=c
+      mentor()
+    }
+    state.pending=null
+    refund()
+    return true
+  }
+  const day=now=>new Date(now).toDateString()
+  const available=(l,now=Date.now())=>l.owned && l.daily!==day(now)
   function price(){return economy.base+(hero.level-1)*economy.step}
   function awakening(id){
     const def=cfg.awaken[id]
@@ -175,7 +224,7 @@ function createGame(cfg, random=Math.random) {
     const rare=random()<cfg.rare
     const roll=()=>.65+random()*.35+(rare ? .18 : 0)
     return {name,color,id:++serial,grade:rare?'中级':'普通',
-      hp:Math.round(hero.hp*roll()),atk:Math.round(hero.atk*roll()),burst:rare?5:0,talent:talents[Math.floor(random()*talents.length)]}
+      hp:Math.round(hero.hp*roll()),atk:Math.round(hero.atk*roll()),burst:rare?5:0,talent:rollTalent(!rare)}
   }
   // 训练时补齐老街猫的属性下限，不覆盖更好的随机值。
   function mentor(){
@@ -202,6 +251,7 @@ function createGame(cfg, random=Math.random) {
   function assign(l,c,now){
     if(!l.owned || l.worker || !idle(c)) return false
     collect(now)
+    if(c.talent==="威慑" && !l.raid && !permanent(l))l.next=now+(l.next-now)*1.5
     l.worker=c
     if(c.name==="刀哥") l.fame=Math.max(20,l.fame)
     l.since=now
@@ -244,7 +294,7 @@ function createGame(cfg, random=Math.random) {
   }
   const permanent=l=>l.rank>=cfg.maxRank
   function schedule(l,now){
-    l.next=now+60000*Math.floor(cfg.raidMin+random()*(cfg.raidMax-cfg.raidMin+1))
+    l.next=now+60000*(l.worker?.talent==='威慑'?1.5:1)*Math.floor(cfg.raidMin+random()*(cfg.raidMax-cfg.raidMin+1))
   }
   function enemies(l,action='fight'){
     const power=action==='rank'?1+.35*(l.rank+1):action==='raid'?1+.2*l.rank:1
@@ -261,13 +311,15 @@ function createGame(cfg, random=Math.random) {
     const worker=l.worker
     if(permanent(l))return 0
     if(!worker)return 30
-    return ({普通:20,中级:10,高级:5}[worker.grade]||20)*(worker.name==='黑仔'?.5:1)
+    return ({普通:20,中级:10,高级:5}[worker.grade]||20)*(worker.name==='黑仔'?.5:1)*(worker.talent==='地头蛇'?.5:1)
   }
   function revenue(l){
     if(!l.worker)return 0
     const p=l.fame
     const factor=p>=100?1.5:p>=80?1.2:p>=50?1:p>=30?.75:p>0?.5:.2
-    return Math.round(100*l.rate*factor*(1+l.rank*.2)*(l.worker.name==='肥彪'?1.3:l.worker.talent==='招财'?1.5:1))/100
+    const bonus=lands.some(x=>x.worker?.talent==='包租公')?1.1:1
+    const local=({招财:1.5,守财奴:1.8})[l.worker.talent]||1
+    return Math.round(100*bonus*local*l.rate*factor*(1+l.rank*.2)*(l.worker.name==='肥彪'?1.3:1))/100
   }
   function update(l,now){
     if(!l.owned || permanent(l))return false
@@ -298,10 +350,12 @@ function createGame(cfg, random=Math.random) {
   }
   function recall(l,now){
     collect(now)
+    if(l.worker?.talent==="威慑" && !l.raid && !permanent(l))l.next=now+(l.next-now)/1.5
     l.worker=null
   }
   function payout(target,action,now){
     const i=lands.indexOf(target)
+    if(action==='daily')return 0
     if(i<0)return economy.street
     if(!target.owned)return economy.first[i]
     if(action==='rank')return permanent(target)?0:economy.rank[i]
@@ -314,40 +368,47 @@ function createGame(cfg, random=Math.random) {
       if(done)return
       done=true
       const land=lands.includes(target),win=result===1
-      const reward=win?payout(target,action,now):now>=records.lossAt?economy.loss:0
+      if(state.pending || (action==='daily' && !available(target,now)))return {reward:0,notice:'请先处理新伙伴或检查挑战次数。'}
+      if(action==='daily')target.daily=day(now)
+      const reward=action==='daily'?0:win?payout(target,action,now):now>=records.lossAt?economy.loss:0
       if(!win && reward) records.lossAt=now+economy.cooldown
       if(win && land && target.owned && action==='fight' && reward)target.replayAt=now+economy.cooldown
       state.fish=Math.round(100*(state.fish+reward))/100
       let recruit,notice=reward?'':win?'复战奖励冷却中，可继续练习。':'保底冷却中，30 秒内仅发一次。'
-      if(win && land && !target.owned){
+      if(action==='daily'){
+        notice='今日挑战已用完，明天可再挑战。'
+        if(win)recruit=target.boss
+      }else if(win && land && !target.owned){
         Object.assign(target,{owned:true,rank:0,fame:100,updated:now,raid:null})
         schedule(target,now)
-        recruit={...target.boss,id:++serial}
+        recruit=target.boss
       }else if(win && land && action==='raid' && target.raid){
+        if(random()<cfg.raidDrop)recruit=target.boss
         target.raid=null
         target.fame=100
         schedule(target,now)
         notice='入侵已击退，威望回满！'
       }else if(win && land && action==='rank' && !permanent(target)){
         target.rank++
-        if(target.rank===3 && count(target.boss.name)<cfg.cap){
-          recruit={...target.boss,id:++serial}
+        if([3,5].includes(target.rank)){
+          recruit=target.boss
         }
         target.fame=100
         if(permanent(target))target.raid=null
         notice=permanent(target)?'永久统治！威望锁定，免受入侵。':'立威成功 · 等级 '+target.rank+'，威望回满！'
-      }else if(win && !land && !cats.includes(target) && count(target.name)<cfg.cap)recruit=target
+      }else if(win && !land && !cats.includes(target))recruit=target
       if(recruit){
-        cats.push(recruit)
-        mentor()
+        if(land)recruit={...recruit,id:++serial,talent:rollTalent()}
         for(const key of [land?'boss':'street',recruit.name])totals[key]=(totals[key]||0)+1
+        if(count(recruit.name)>=cfg.cap || cats.length>=authority().limit)state.pending=recruit
+        else {cats.push(recruit);mentor()}
       }
       return {reward,recruit,notice}
     }
   }
   function snapshot(){
-    return {hero,cats,serial,totals,records,fish:state.fish,squad:squad.map(c=>c.id),
-      lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,worker})=>({owned,rank,fame,updated,next,raid,replayAt,worker:worker?.id}))}
+    return {hero,cats,serial,totals,records,pending:state.pending,fish:state.fish,squad:squad.map(c=>c.id),
+      lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,daily,worker})=>({owned,rank,fame,updated,next,raid,replayAt,daily,worker:worker?.id}))}
   }
   function restore(data,now){
     Object.assign(hero,data.hero)
@@ -359,11 +420,12 @@ function createGame(cfg, random=Math.random) {
     const find=id=>cats.find(c=>c.id===id)
     squad.push(...data.squad.map(find))
     serial=data.serial
+    state.pending=data.pending
     state.fish=data.fish
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
     collect(now)
   }
-  return Object.assign(state,{snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

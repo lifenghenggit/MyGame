@@ -57,9 +57,9 @@ assert.equal(strike(g.hero,foe,0,850).damage,8)
 assert.equal(strike(g.hero,foe,851,850).damage,5)
 
 const sim=createGame(config,()=>.5)
-for(let i=0;i<11;i++)sim.encounter(sim.spawn())(1,0)
-assert.equal(sim.cats.length,10)
-sim.cats.splice(0,10)
+for(let i=0;i<11;i++){sim.encounter(sim.spawn())(1,0);if(sim.pending)sim.resolve(null,0)}
+assert.equal(sim.cats.length,3)
+for(const cat of [...sim.cats])sim.dismiss(cat)
 assert.ok(sim.unlock('guard') && sim.unlock('leech'))
 const [home,store,market]=sim.lands
 for(const land of sim.lands)sim.encounter(land)(1,0)
@@ -88,7 +88,7 @@ for(let i=1;i<=5;i++){
   sim.encounter(store,'rank')(1,900000)
   assert.equal(store.rank,i)
 }
-assert.equal(sim.count('黑仔'),2)
+assert.equal(sim.count('黑仔'),3)
 assert.ok(sim.unlock('shadow'))
 sim.collect(100*3600000)
 assert.equal(market.fame,20)
@@ -100,7 +100,7 @@ loaded.restore(JSON.parse(JSON.stringify(sim.snapshot())),100*3600000)
 assert.equal(loaded.lands[0].worker,loaded.cats[0])
 assert.deepEqual(loaded.hero.skills,sim.hero.skills)
 assert.equal(loaded.lands[1].rank,5)
-assert.equal(loaded.progress(config.skills.find(s=>s[0]==='leech')),10)
+assert.equal(loaded.progress(config.skills.find(s=>s[0]==='leech')),11)
 
 assert.equal(battle([fat],[c(100,3)]).frames[2].pair[0].hp,23)
 assert.deepEqual(battle([black],[m,m]).frames.map(t=>t.hits[0]),[28,28])
@@ -118,6 +118,7 @@ for(let i=0;i<5;i++){
   const cat=run.spawn(),me={...run.hero},enemy={...cat}
   while(enemy.hp) strike(me,enemy,0,850)
   run.encounter(cat)(1,0)
+  if(run.pending)run.resolve(null,0)
   if(i<3)run.squad.push(cat)
 }
 function learn(){
@@ -127,6 +128,7 @@ let clock=0
 function challenge(land,action){
   const result=battle([...run.squad,run.hero],run.enemies(land,action)).result
   run.encounter(land,action)(result,clock)
+  if(run.pending)run.resolve(null,clock)
   learn()
   return result
 }
@@ -142,9 +144,9 @@ for(const land of run.lands){
       while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
     }
     if(action==='fight'){
-      run.assign(land,run.cats.find(run.idle),clock)
       run.squad.shift()
       run.squad.push(run.cats.at(-1))
+      assert.ok(run.assign(land,run.cats.find(run.idle),clock))
     }
   }
 }
@@ -153,7 +155,7 @@ assert.equal(run.hero.skills.length,config.skills.length)
 console.log('三地永久统治，全技能解锁，重试次数',retries)
 
 // 用真实收服和复战奖励补足三级门槛。
-for(let i=0;i<5;i++) run.encounter(run.spawn())(1,0)
+for(let i=0;i<5;i++){run.encounter(run.spawn())(1,clock);if(run.pending)run.resolve(null,clock)}
 for(let i=0;i<3;i++){clock+=60000;run.collect(clock);learn()}
 for(const skill of config.skills){
   const t=run.tier(skill)
@@ -252,3 +254,65 @@ const save=createGame(config)
 save.restore(JSON.parse(JSON.stringify(run.snapshot())),clock)
 assert.ok(save.records.crowned && save.records.solo && save.hero.awake.punch)
 console.log('v0.6 加冕与一猫镇全城通过，额外经营分钟',waits)
+
+// V0.7 统治力、跨日、驻守换人、专属天赋
+assert.equal(run.authority().limit,15)
+assert.equal(relay('倾囊相授').hits[0],20)
+const gang=createGame(config,()=>.4)
+assert.equal(gang.authority().limit,3)
+for(const [i,[name]] of config.breeds.entries()){
+  gang.encounter({...gang.spawn(),name})(1,0)
+  if(i===2)assert.equal(gang.authority().limit,4)
+}
+assert.equal(gang.cats.length,4)
+assert.equal(gang.candidates().length,4)
+assert.ok(gang.resolve(null,0))
+assert.equal(gang.resolve(),false)
+assert.ok(gang.dismiss(gang.cats[0]))
+assert.equal(gang.authority().limit,4)
+const daily=createGame(config,()=>.1)
+const spot=daily.lands[0]
+daily.encounter(spot)(1,0)
+daily.assign(spot,daily.cats[0],0)
+spot.raid='黑爪帮'
+daily.encounter(spot,'raid')(1,0)
+assert.equal(daily.count('肥彪'),2)
+daily.encounter(spot,'daily')(-1,0)
+assert.equal(daily.available(spot,0),false)
+daily.encounter(spot,'daily')(1,0)
+assert.equal(daily.count('肥彪'),2)
+for(let i=0;i<5;i++)daily.encounter(spot,'rank')(1,0)
+assert.equal(daily.count('肥彪'),3)
+assert.ok(daily.pending)
+daily.resolve(spot.worker,0)
+assert.equal(spot.worker,daily.cats[0])
+assert.ok(daily.available(spot,86400000))
+daily.encounter(spot,'daily')(1,86400000)
+assert.ok(daily.pending)
+assert.ok(!config.exclusive.includes(daily.pending.talent))
+assert.ok(!config.exclusive.includes(daily.spawn().talent))
+assert.equal(daily.available(spot,86400000),false)
+const firm=createGame(config,()=>.4)
+for(const land of firm.lands.slice(0,2)){
+  firm.encounter(land)(1,0)
+  const clerk=firm.spawn()
+  assert.equal(clerk.talent,'包租公')
+  firm.encounter(clerk)(1,0)
+  firm.assign(land,clerk,0)
+}
+assert.equal(firm.revenue(firm.lands[0]),1.65)
+console.log('v0.7 统治力、替换、天赋与每日挑战通过')
+const office=firm.lands[0]
+const staff=office.worker
+firm.recall(office,0)
+const deadline=office.next
+staff.talent='威慑'
+firm.assign(office,staff,0)
+assert.equal(office.next,deadline*1.5)
+firm.recall(office,0)
+assert.equal(office.next,deadline)
+staff.talent='地头蛇'
+firm.assign(office,staff,0)
+assert.equal(firm.decay(office),10)
+staff.talent='守财奴'
+assert.equal(firm.revenue(office),2.97)
