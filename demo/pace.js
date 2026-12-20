@@ -1,0 +1,52 @@
+// 每天两次，每次十分钟。模拟每批征服五只、保留首发，按地盘顺序尝试推进。
+const config=require('./config')
+const {createGame,battle}=require('./rules')
+function simulate(seed,minutes){
+  const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32)
+  let g=createGame(config,rng),now=0
+  const marks=[]
+  function learn(){
+    for(const [id] of config.skills)while(g.unlock(id)){}
+    for(const id of Object.keys(config.awaken))g.awaken(id)
+    while(g.fish>=g.price())g.train(g.hero.level%2?'attack':'health')
+  }
+  for(let day=1;day<=30;day++)for(let session=0;session<2;session++){
+    now+=43200000-minutes*60000
+    const data=JSON.parse(JSON.stringify(g.snapshot()))
+    g=createGame(config,rng)
+    g.restore(data,now)
+    const batch=Array.from({length:5},()=>g.spawn())
+    for(const cat of batch){
+      g.encounter(cat)(1,now)
+      if(g.pending)g.resolve(null,now)
+      if(g.squad.length<3 && g.idle(cat))g.squad.push(cat)
+    }
+    for(let t=0;t<=minutes;t++){
+      if(t)now+=60000
+      g.collect(now)
+      if(t%5 && t!==minutes)continue
+      learn()
+      for(const [i,l] of g.lands.entries()){
+        const action=!l.owned?'fight':l.raid?'raid':g.permanent(l)?null:'rank'
+        if(action){
+          const result=battle([...g.squad,g.hero],g.enemies(l,action)).result
+          g.encounter(l,action)(result,now)
+          if(g.pending)g.resolve(null,now)
+          if(!l.owned)break
+          marks[i]??=day
+          learn()
+        }
+        if(!l.worker)g.assign(l,g.cats.find(g.idle),now)
+      }
+      if(g.trial().result===1){marks[3]=day;return marks}
+    }
+  }
+  return marks
+}
+for(const minutes of [5,10,15]){
+  const runs=Array.from({length:50},(_,i)=>simulate(i+1,minutes))
+  console.log(minutes*2+' 分钟/日', [0,1,2,3].map(i=>{
+    const days=runs.map(m=>m[i]||31).sort((a,b)=>a-b)
+    return [days[0],days[24],days[49]]
+  }),runs.filter(m=>m[3]>=7&&m[3]<=14).length)
+}

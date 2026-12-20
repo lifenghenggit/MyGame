@@ -32,7 +32,10 @@ assert.equal(g.fish,2)
 assert.equal(g.cats.length,0)
 for(const cat of [first,second]) g.encounter(cat)(1)
 g.squad.push(first)
+assert.notEqual(fight(),1)
+g.squad.push(second)
 assert.equal(fight(),1)
+g.squad.pop()
 g.encounter(l)(1)
 g.encounter(l)(1)
 assert.equal(g.cats.length,3)
@@ -102,9 +105,9 @@ assert.deepEqual(loaded.hero.skills,sim.hero.skills)
 assert.equal(loaded.lands[1].rank,5)
 assert.equal(loaded.progress(config.skills.find(s=>s[0]==='leech')),11)
 
-assert.equal(battle([fat],[c(100,3)]).frames[2].pair[0].hp,23)
-assert.deepEqual(battle([black],[m,m]).frames.map(t=>t.hits[0]),[28,28])
-assert.deepEqual(battle([blade],[m,m,m]).frames.map(t=>t.hits[0]),[22,31,40])
+assert.equal(battle([fat],[c(100,3)]).frames[2].pair[0].hp,37)
+assert.deepEqual(battle([black],[m,m]).frames.map(t=>t.hits[0]),[103,103])
+assert.deepEqual(battle([blade],[m,m,m]).frames.map(t=>t.hits[0]),[90,126,162])
 assert.ok(sim.unlock("punch"))
 const heroFight=battle([m,sim.hero],[c(80,20),m])
 const notes=heroFight.frames.flatMap(f=>f.notes).join(' ')
@@ -137,8 +140,8 @@ let retries=0
 for(const land of run.lands){
   for(const action of ['fight','rank','rank','rank','rank','rank']){
     while(challenge(land,action)!==1){
-      assert.ok(++retries<100)
-      clock+=30000
+      assert.ok(++retries<2000)
+      clock+=300000
       run.collect(clock)
       if(run.lands[0].owned)challenge(run.lands[0],'fight')
       while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
@@ -239,7 +242,7 @@ assert.deepEqual(battle([champ],[m,m,m]).frames.map(t=>t.hits[0]),[30,30,30])
 assert.equal(battle([champ],[c(1000,100)]).frames.length,3)
 let waits=0
 while(run.trial().result!==1){
-  assert.ok(++waits<=30)
+  assert.ok(++waits<=2000)
   clock+=60000
   run.collect(clock)
   while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
@@ -270,7 +273,7 @@ assert.ok(gang.resolve(null,0))
 assert.equal(gang.resolve(),false)
 assert.ok(gang.dismiss(gang.cats[0]))
 assert.equal(gang.authority().limit,4)
-const daily=createGame(config,()=>.1)
+const daily=createGame(config,()=>.04)
 const spot=daily.lands[0]
 daily.encounter(spot)(1,0)
 daily.assign(spot,daily.cats[0],0)
@@ -316,3 +319,34 @@ firm.assign(office,staff,0)
 assert.equal(firm.decay(office),10)
 staff.talent='守财奴'
 assert.equal(firm.revenue(office),2.97)
+
+// v0.8 每地独立累计未掉落的胜场，失败不清零，读档后第五胜必得。
+let pity=createGame(config,()=>.8)
+for(const land of pity.lands.slice(0,2))pity.encounter(land)(1,0)
+for(let i=1;i<=6;i++){
+  const today=i*86400000
+  const place=pity.lands[0]
+  const receipt=pity.encounter(place,'daily')(i===3?-1:1,today)
+  assert.equal(!!receipt.recruit,i===6)
+  assert.equal(place.misses,[0,1,2,2,3,4,0][i])
+  assert.equal(pity.lands[1].misses,undefined)
+  const data=JSON.parse(JSON.stringify(pity.snapshot()))
+  pity=createGame(config,()=>.8)
+  pity.restore(data,today)
+  assert.equal(pity.available(pity.lands[0],today),false)
+}
+assert.equal(pity.count('肥彪'),2)
+assert.equal(pity.enemies(pity.lands[0],'daily').at(-1).hp,61)
+for(const [i,[name]] of config.breeds.entries()){
+  const draws=[(i+.5)/5,.049,.5,.5,0]
+  const cat=createGame(config,()=>draws.shift()).spawn()
+  assert.equal(cat.grade,'中级')
+  assert.equal(cat.name,name)
+  assert.equal(cat.hp,30)
+  assert.equal(cat.atk,10)
+  assert.equal(cat.entryShield,[11,0,0,6,0][i])
+  assert.equal(cat.burst,[0,8,0,3,4][i])
+  assert.equal(cat.pass,[0,0,4,0,2][i])
+}
+assert.equal(createGame(config,()=>.05).spawn().grade,'普通')
+console.log('v0.8 稀有边界、品种专长、跨日保底通过')

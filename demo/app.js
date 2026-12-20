@@ -3,7 +3,7 @@ const g=createGame(config)
 const {hero,cats,squad,lands}=g
 const modal=$('dialog')
 const tabs=['街头','小弟','地盘','成长']
-const saveKey='catstreet-v7'
+const saveKey='catstreet-v8'
 let page=0,pool,refresh
 try{
   const saved=JSON.parse(localStorage.getItem(saveKey))
@@ -51,7 +51,7 @@ function goal(){
   if(lands.every(l=>l.owned))return '主动立威，提升各地盘至 5 级。'
   if(!cats.length) return '点一只猫，单挑收下首位小弟。'
   if(!squad.length && cats.some(g.idle)) return '去「小弟」选一只上阵，让它替你打头阵。'
-  if(!lands.some(l=>l.owned)) return '去「地盘」挑战纸箱巷，赢下第一块地盘。'
+  if(!lands.some(l=>l.owned)) return '带两三只小弟去「地盘」挑战纸箱巷，赢下第一块地盘。'
   if(!lands.some(l=>l.worker)) return '去「地盘」派闲置小弟经营，持续赚小鱼干。'
   if(!hero.skills.includes('punch'))return '攒够 32 小鱼干，解锁重爪！'
   return '带队拿下剩余地盘，称霸猫街！'
@@ -72,11 +72,12 @@ function countdown(now){
 }
 function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
-    btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.burst?'rare':'')+'</div>')
+    btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
   return row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
+    (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
-    row('<small>金色为中级 · 点猫查看对手</small>'+btn('▶ 模拟广告刷新','ad'))+
+    row('<small>金色中级 · 每只 5%</small>'+btn('▶ 模拟广告刷新','ad'))+
     card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
 function leadership(open=false){
@@ -109,25 +110,27 @@ function roster(){
 function skillInfo(c){
   const trait=c.talent? '<small class="trait">'+c.talent+' · '+config.talents[c.talent]+'</small>':''
   const a=config.bosses[c.name]
-  return trait+(a?'<small>战 · '+a[0]+'　'+a[1]+'<br>营 · '+a[2]+'　'+a[3]+'</small>':'')
+  const rare=c.grade==='中级'?'<small>中级接力专长 · '+config.rareSkills[c.name]+'</small>':''
+  return rare+trait+(a?'<small>战 · '+a[0]+'　'+a[1]+'<br>营 · '+a[2]+'　'+a[3]+'</small>':'')
 }
 function replayLabel(l){
   const wait=Math.ceil(((l.replayAt||0)-Date.now())/1000)
   return wait>0?'练习 '+wait+'s':'复战 +'+g.payout(l,'fight',Date.now())
 }
 function territory(){
-  return '<h2>地盘 '+lands.filter(l=>l.owned).length+'/3</h2><p>'+lineup()+'</p><small>首胜、立威 3 / 5 级、每日挑战胜利必得头领，击退入侵有 20% 机会。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，五级永久统治。</small>'+
+  return '<h2>地盘 '+lands.filter(l=>l.owned).length+'/3</h2><p>'+lineup()+'</p><small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，五级永久统治。</small>'+
     lands.map((l,i)=>{
       const fixed=g.permanent(l)
       const boss=g.enemies(l,l.owned&&!fixed?'rank':'fight').at(-1)
       if(!l.owned)return card('<h2>'+l.name+'</h2><p>'+l.guards.length+' 名守卫 → '+boss.name+' · '+stats(boss)+'</p>'+
-        skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
+        '<p>'+['先招两三只小弟，阿橘压轴。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
       const raid=l.raid?'<div class="alert"><b>'+l.raid+' 来袭 · '+({黑爪帮:'攻击 +25%',鱼骨帮:'生命 +25%',夜市帮:'多一名打手'}[l.raid])+'</b><p>威望受损，击退得 24 小鱼干，威望回满</p>'+btn('迎战入侵','raid',i,'full cta')+'</div>':''
       return card(row('<h2>'+l.name+'</h2><b>'+(fixed?'永久统治':'立威 '+l.rank+' / 5')+'</b>')+
         '<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
         '<p>'+(l.worker?label(l.worker)+' · 每 10 秒 +'+g.revenue(l)+' 小鱼干':'未派遣 · 暂无收入')+'</p>'+
         (l.worker?skillInfo(l.worker):'')+raid+
-        btn(g.available(l)?'头领挑战 · 胜得 '+l.boss.name:'头领挑战 · 明日再来','daily',i,'full',!g.available(l))+
+        '<small>每日 · '+l.boss.name+' '+stats(g.enemies(l,'daily').at(-1))+' · 再胜 '+(config.pity-(l.misses||0))+' 次内必得</small>'+
+        btn(g.available(l)?'头领挑战 · '+l.boss.name:'头领挑战 · 明日再来','daily',i,'full',!g.available(l))+
         (fixed?'':'<small>下次立威 · '+boss.name+'　'+stats(boss)+'</small>')+
         row((fixed?'':btn('立威 +'+g.payout(l,'rank'),'rank',i,'dark'))+btn(replayLabel(l),'fight',i)+
           (l.worker?btn('召回','recall',i):btn('派遣','assign',i,'cta'))))
@@ -146,7 +149,7 @@ function growth(){
   const choices=[['attack','攻击 +3'],['health','生命 +10']]
   return card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
     row(choices.map(([key,title])=>btn(title+' · '+g.price(),'train',key,'',g.fish<g.price())).join('')))+
-    '<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级、每日挑战胜利均得头领。</small>'+
+    '<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
     config.skills.map(skill=>{
       const {id,name,level,max,current,next,conditions,ready,cost}=g.tier(skill)
       const badge=hero.awake?.[id]?'已觉醒':level===max?'Lv.3 · 已满级':level?'Lv.'+level:'未解锁'
@@ -209,8 +212,10 @@ function duel(i){
   const target=pool[i], settle=g.encounter(target)
   const me=fighter(hero), foe=fighter(target)
   const mode=Math.floor(Math.random()*config.modes.length)
+  const speed=target.grade==='中级'?.85:1
   const moves=['出爪','扑咬','闪避']
   const tips=['等按钮变黄再点，抢按或超时会被反击。','指针进入绿色区时点击，限时 4 秒。','2 秒内连点 6 次，抢到鱼干即可攻击。','出爪克扑咬，扑咬克闪避，闪避克出爪。先看对方，再点克制它的招式。']
+  if(speed<1)tips.splice(0,4,'变黄后 0.72 秒内出爪。','3.4 秒内在绿色区出拳。','1.7 秒内连点 6 次。','出爪克扑咬，扑咬克闪避，闪避克出爪。')
   busy=true
   popup('<h2>'+config.modes[mode]+'</h2><div id="arena" class="row"></div><p>'+tips[mode]+'</p><b id="msg">准备好再开始</b><div id="play"><button class="full cta">准备好了</button></div>')
   bars([me,foe])
@@ -219,7 +224,7 @@ function duel(i){
   function round(){
     let timer,frame,done=false,clicks=0
     const start=performance.now()
-    const elapsed=()=>performance.now()-start
+    const elapsed=()=>(performance.now()-start)/speed
     const say=text=>$('#msg').textContent=text
     function resolve(ok){
       if(done)return
@@ -245,7 +250,7 @@ function duel(i){
         tap.textContent='出爪！'
         tap.classList.add('cta')
         signal=elapsed()
-        timer=setTimeout(()=>resolve(false),config.windowMs+1)
+        timer=setTimeout(()=>resolve(false),config.windowMs*speed+1)
       },700+Math.random()*900)
       tap.onclick=()=>resolve(signal!==null && hit(elapsed()-signal,config.windowMs))
     }else if(mode===1){
@@ -261,21 +266,21 @@ function duel(i){
       }
       draw()
       tap.onclick=()=>resolve(elapsed()<=4000 && pos>=.35 && pos<=.65)
-      timer=setTimeout(()=>resolve(false),4000)
+      timer=setTimeout(()=>resolve(false),4000*speed)
     }else if(mode===2){
-      say('快点！2 秒内抢回鱼干')
+      say('快点！'+2*speed+' 秒内抢回鱼干')
       tap.textContent='拉！ 0 / 6'
       tap.onclick=()=>{
         tap.textContent='拉！ '+(++clicks)+' / 6'
         if(clicks>=6) resolve(elapsed()<=2000)
       }
-      timer=setTimeout(()=>resolve(false),2000)
+      timer=setTimeout(()=>resolve(false),2000*speed)
     }else{
       const opponent=Math.floor(Math.random()*3)
-      say('对方用「'+moves[opponent]+'」 · 3 秒内反击')
+      say('对方用「'+moves[opponent]+'」 · '+3*speed+' 秒内反击')
       play.innerHTML=row(moves.map(m=>'<button>'+m+'</button>').join(''))
       play.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>resolve(elapsed()<=3000 && (j+1)%3===opponent))
-      timer=setTimeout(()=>resolve(false),3000)
+      timer=setTimeout(()=>resolve(false),3000*speed)
     }
   }
 }
@@ -283,7 +288,7 @@ function throne(){
   const {crowned,solo,best}=g.records
   popup('<div class="royal">'+face(config.monarch)+'<h2>'+(crowned?'阿橘已加冕':'初代猫王')+'</h2><p>'+stats(config.monarch)+'</p>'+
     '<progress max="'+config.monarch.hp+'" value="'+best+'"></progress><p>最佳伤害 '+best+' / '+config.monarch.hp+'</p></div>'+
-    '<p>'+lineup()+'</p><small>开局即可带队挑战。首胜 +100 小鱼干，解锁单猫挑战。落败不扣资源，无保底。</small>'+
+    '<p>'+lineup()+'</p><small>先占领三地，练出双觉醒再来挑战。开局也可试打。首胜 +100 小鱼干，解锁单猫挑战。落败不扣资源，无保底。</small>'+
     btn(crowned?'再战猫王':'挑战初代猫王','monarch','','full cta')+
     (crowned?'<p>阿橘独自连续挑战肥彪、黑仔、刀哥，胜者保留余血。</p>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
     btn('返回','close','','full'))
@@ -358,7 +363,7 @@ document.addEventListener('click',e=>{
     }
     case 'daily':
       if(!g.available(l))return render()
-      if(!confirm('每天仅一次，落败也消耗次数。挑战 '+l.boss.name+' 和守卫？'))return
+      if(!confirm('每天仅一次，落败消耗次数，保底进度不变。挑战 '+l.boss.name+' 和守卫？'))return
       return fight(i,cmd)
     case 'rank': case 'raid': case 'fight': return fight(i,cmd)
     case 'join': if(g.idle(c) && squad.length<3) squad.push(c); break

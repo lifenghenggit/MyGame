@@ -12,7 +12,7 @@ function percent(value,rate){
 }
 function battle(left,right) {
   const teams=[left,right].map(team=>team.map(c=>({
-    ...c,max:c.hp,base:c.atk,turn:0,kills:0,skills:c.skills||[],shield:0
+    ...c,max:c.hp,base:c.atk,turn:0,kills:0,skills:c.skills||[],shield:c.entryShield||0
   })))
   const sizes=teams.map(t=>t.length)
   const royal=teams.map(t=>Math.max(0,...t.map(c=>power(c,'king'))))
@@ -182,7 +182,7 @@ function createGame(cfg, random=Math.random) {
   }
   const day=now=>new Date(now).toDateString()
   const available=(l,now=Date.now())=>l.owned && l.daily!==day(now)
-  function price(){return economy.base+(hero.level-1)*economy.step}
+  function price(){return economy.base+(hero.level-1)*economy.step+Math.floor(economy.curve*Math.max(0,hero.level-5)**2)}
   function awakening(id){
     const def=cfg.awaken[id]
     if(!def)return null
@@ -222,9 +222,17 @@ function createGame(cfg, random=Math.random) {
   function spawn(){
     const [name,color]=cfg.breeds[Math.floor(random()*cfg.breeds.length)]
     const rare=random()<cfg.rare
-    const roll=()=>.65+random()*.35+(rare ? .18 : 0)
-    return {name,color,id:++serial,grade:rare?'中级':'普通',
-      hp:Math.round(hero.hp*roll()),atk:Math.round(hero.atk*roll()),burst:rare?5:0,talent:rollTalent(!rare)}
+    const roll=()=>rare?1.1+random()*.3:.65+random()*.35
+    const hp=Math.round(hero.hp*roll()),atk=Math.round(hero.atk*roll())
+    const cat={name,color,id:++serial,grade:rare?'中级':'普通',hp,atk,talent:rollTalent(!rare)}
+    rareSkill(cat)
+    return cat
+  }
+  function rareSkill(c){
+    if(c.grade!=='中级')return
+    c.burst=percent(c.atk,({狸花:80,灰仔:30,三花:40})[c.name]||0)
+    c.pass=percent(c.atk,({奶牛:40,三花:20})[c.name]||0)
+    c.entryShield=percent(c.hp,({小白:35,灰仔:20})[c.name]||0)
   }
   // 训练时补齐老街猫的属性下限，不覆盖更好的随机值。
   function mentor(){
@@ -233,6 +241,7 @@ function createGame(cfg, random=Math.random) {
       const floor=cat.grade==='中级'?75:60
       cat.hp=Math.max(cat.hp,percent(hero.hp,floor))
       cat.atk=Math.max(cat.atk,percent(hero.atk,floor))
+      rareSkill(cat)
     }
   }
   function train(key){
@@ -297,7 +306,7 @@ function createGame(cfg, random=Math.random) {
     l.next=now+60000*(l.worker?.talent==='威慑'?1.5:1)*Math.floor(cfg.raidMin+random()*(cfg.raidMax-cfg.raidMin+1))
   }
   function enemies(l,action='fight'){
-    const power=action==='rank'?1+.35*(l.rank+1):action==='raid'?1+.2*l.rank:1
+    const power=action==='daily'?cfg.dailyPower:action==='rank'?1+.35*(l.rank+1):action==='raid'?1+.2*l.rank:1
     const raid=action==='raid'
     const attack=raid && l.raid==='黑爪帮'?1.25:1
     const health=raid && l.raid==='鱼骨帮'?1.25:1
@@ -377,7 +386,13 @@ function createGame(cfg, random=Math.random) {
       let recruit,notice=reward?'':win?'复战奖励冷却中，可继续练习。':'保底冷却中，30 秒内仅发一次。'
       if(action==='daily'){
         notice='今日挑战已用完，明天可再挑战。'
-        if(win)recruit=target.boss
+        if(win){
+          target.misses=(target.misses||0)+1
+          if(target.misses>=cfg.pity || random()<cfg.dailyDrop){
+            recruit=target.boss
+            target.misses=0
+          }else notice='挑战胜利，本次未收服。再胜 '+(cfg.pity-target.misses)+' 次内必得 '+target.boss.name+'。'
+        }
       }else if(win && land && !target.owned){
         Object.assign(target,{owned:true,rank:0,fame:100,updated:now,raid:null})
         schedule(target,now)
@@ -408,7 +423,7 @@ function createGame(cfg, random=Math.random) {
   }
   function snapshot(){
     return {hero,cats,serial,totals,records,pending:state.pending,fish:state.fish,squad:squad.map(c=>c.id),
-      lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,daily,worker})=>({owned,rank,fame,updated,next,raid,replayAt,daily,worker:worker?.id}))}
+      lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,daily,misses,worker})=>({owned,rank,fame,updated,next,raid,replayAt,daily,misses,worker:worker?.id}))}
   }
   function restore(data,now){
     Object.assign(hero,data.hero)

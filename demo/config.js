@@ -1,14 +1,15 @@
 const config = {
   hero: {name:'阿橘', hp:24, atk:8, color:'#ffab54'},
+  rareSkills:{小白:"登场护盾 35%",狸花:"首击追加 80% 基础攻击",奶牛:"退场传递 40% 基础攻击",灰仔:"登场护盾 20%，首击追加 30%",三花:"首击追加 40%，退场传递 20% 基础攻击"},
   breeds: [
     ['小白','#fff9e8'],['狸花','#bf9472'],['奶牛','#f4f1e7'],
     ['灰仔','#a9bacc'],['三花','#f6b17b']
   ],
   // 地盘、头领、生命、攻击、守卫数、每十秒收入
   streets: [
-    ['纸箱巷','肥彪',26,6,1,1],
-    ['便利店','黑仔',45,11,2,2],
-    ['海鲜街','刀哥',95,22,3,4]
+    ['纸箱巷','肥彪',38,9,1,1],
+    ['便利店','黑仔',195,41,2,2],
+    ['海鲜街','刀哥',470,90,3,4]
   ],
   bosses:{
     肥彪:['干饭时间','每攻击 3 次存活则回复 20% 最大生命','吃拿卡要','经营收益 +30%'],
@@ -50,10 +51,10 @@ const config = {
     punch:{name:'连环重爪',rank:6,desc:'接力战每换一名对手，首击再次触发重爪'},
     life:{name:'再战一命',rank:10,desc:'每场接力战可复活两次，每次恢复 80% 生命'}
   },
-  monarch:{name:'初代猫王',hp:540,atk:90,color:'#eac45a'},
-  economy:{base:8,step:2,first:[16,28,44],rank:[12,20,32],replay:[2,4,6],
+  monarch:{name:'初代猫王',hp:2450,atk:390,color:'#eac45a'},
+  economy:{base:8,step:2,curve:0.13,first:[16,28,44],rank:[12,20,32],replay:[2,4,6],
     cooldown:30000,street:8,loss:2,raid:24,crown:100},
-  cap:3, refund:4, raidDrop:.2, maxRank:5, raidMin:10, raidMax:20, adMs:3000, modes:["反应出爪","时机对拳","鱼干拔河","猫猫猜拳"],
-  rare:0.12, windowMs:850, refreshMs:10*60*1000, incomeMs:10000
+  cap:3, refund:4, raidDrop:.05, dailyDrop:.2, pity:5, dailyPower:1.6, maxRank:5, raidMin:10, raidMax:20, adMs:3000, modes:["反应出爪","时机对拳","鱼干拔河","猫猫猜拳"],
+  rare:0.05, windowMs:850, refreshMs:10*60*1000, incomeMs:10000
 }
 if(typeof module!=='undefined') module.exports=config
