@@ -41,7 +41,7 @@ function balance(){
 }
 function goal(){
   if(lands.some(l=>l.raid)) return '地盘遭到入侵！去迎战，恢复威望。'
-  if(config.skills.some(k=>!hero.skills.includes(k[0]) && g.progress(k)>=k[4]))return '「成长」有新技能可以解锁！'
+  if(config.skills.some(k=>g.tier(k).ready))return '「成长」可解锁或升级技能！'
   if(lands.every(g.permanent))return '全街永久统治！所有地盘免受入侵。'
   if(lands.every(l=>l.owned))return '主动立威，提升各地盘至 5 级。'
   if(!cats.length) return '点一只猫，单挑收下首位小弟。'
@@ -111,14 +111,17 @@ function growth(){
   const choices=[['attack','攻击 +3'],['health','生命 +10']]
   return card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
     row(choices.map(([key,title])=>btn(title+' · 8','train',key,'',g.fish<8)).join('')))+
-    '<h2>主角技能　'+hero.skills.length+' / '+config.skills.length+'</h2><small>解锁后自动生效。仅重爪消耗小鱼干，遣散不扣累计次数。除重爪外均用于接力战。</small>'+
+    '<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。各头领在首胜与立威 3 级时加入。</small>'+
     config.skills.map(skill=>{
-      const [id,name,detail,key,need,source]=skill
-      const got=hero.skills.includes(id), value=g.progress(skill)
-      return card(row('<b>'+name+'</b><small>'+(got?'已解锁':source+' '+value+' / '+need)+'</small>')+
-        '<p>'+detail+'</p>'+(got?'':value>=need?
-          btn(key==='fish'?'花 '+need+' 小鱼干解锁':'解锁 '+name,'unlock',id,'full cta'):
-          '<progress max="'+need+'" value="'+value+'"></progress>'))
+      const {id,name,level,max,current,next,conditions,ready,cost}=g.tier(skill)
+      const badge=level===max?'Lv.3 · 已满级':level?'Lv.'+level:'未解锁'
+      const action=(cost?'花 '+cost+' 小鱼干':'')+(level?'升级':'解锁')+' '+name
+      return card(row('<b>'+name+'</b><b class="badge">'+badge+'</b>')+
+        (level?'<p>'+current+'</p>':'')+
+        (next?'<p class="preview">Lv.'+(level+1)+' · '+next+'</p>':'')+
+        conditions.map(({title,value,need})=>'<div>'+row('<small>'+title+'</small><small>'+value+' / '+need+'</small>')+
+          '<progress max="'+need+'" value="'+Math.min(value,need)+'"></progress></div>').join('')+
+        (ready?btn(action,'unlock',id,'full cta'):''))
     }).join('')
 }
 function ad(){
@@ -262,7 +265,7 @@ function fight(i,action){
   step()
 }
 modal.oncancel=e=>{if(busy)e.preventDefault()}
-$('#reset').onclick=()=>{if(confirm('清空 v0.4 进度，重新开始？')){try{localStorage.removeItem(saveKey)}catch{}location.reload()}}
+$('#reset').onclick=()=>{if(confirm('清空当前进度，重新开始？')){try{localStorage.removeItem(saveKey)}catch{}location.reload()}}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-cmd]')
   if(!b || busy) return
@@ -301,7 +304,9 @@ document.addEventListener('click',e=>{
       if(g.unlock(arg)){
         render()
         const skill=config.skills.find(s=>s[0]===arg)
-        return popup('<h2>解锁 · '+skill[1]+'</h2><p>'+skill[2]+'</p>'+btn('收下','close','','full cta'))
+        const t=g.tier(skill)
+        return popup('<h2>'+t.name+' · Lv.'+t.level+'</h2><p>'+t.current+'</p>'+
+          (t.next?'<small>下一级 · '+t.next+'</small>':'<b>已满级</b>')+btn('收下','close','','full cta'))
       }
       break
     case 'train':

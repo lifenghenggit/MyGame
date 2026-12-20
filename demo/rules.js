@@ -1,9 +1,21 @@
+const skillPowers=Object.fromEntries(
+  (typeof module==='undefined'?config:require('./config')).skills.map(s=>[s[0],s[6]])
+)
+function skillLevel(cat,id){
+  return cat.skills?.includes(id)?(cat.ranks?.[id]||1):0
+}
+function power(cat,id){
+  return skillPowers[id][skillLevel(cat,id)-1]||0
+}
+function percent(value,rate){
+  return Math.ceil(value*rate/100)
+}
 function battle(left,right) {
   const teams=[left,right].map(team=>team.map(c=>({
     ...c,max:c.hp,base:c.atk,turn:0,kills:0,skills:c.skills||[],shield:0
   })))
   const sizes=teams.map(t=>t.length)
-  const royal=teams.map(t=>t.some(c=>c.skills.includes('king')))
+  const royal=teams.map(t=>Math.max(0,...t.map(c=>power(c,'king'))))
   const frames=[]
   for(let tick=1;tick<=60;tick++){
     const pair=teams.map(t=>t[0]), notes=[]
@@ -13,26 +25,26 @@ function battle(left,right) {
       let damage=c.atk
       const note=s=>notes.push(c.name+' · '+s)
       if(first && c.skills.includes('guard')){
-        c.shield=Math.ceil(c.max*.15*(sizes[i]-teams[i].length))
+        c.shield=percent(c.max*(sizes[i]-teams[i].length),power(c,'guard'))
         if(c.shield) note('兄弟撑腰 护盾 +'+c.shield)
       }
       if(first && c.burst){damage+=c.burst;note('首击 +'+c.burst)}
-      if(first && c.skills.includes('punch')){damage*=2;note('重爪')}
+      if(first && c.skills.includes('punch')){damage=percent(damage,power(c,'punch'));note('重爪')}
       if(c.name==='黑仔' && c.lastFoe!==foe){
         damage=Math.ceil(damage*2.5)
         note('偷袭')
       }
       if(c.skills.includes('shadow') && c.lastFoe!==foe){
-        damage+=Math.ceil(c.base*.5)
+        damage+=percent(c.base,power(c,'shadow'))
         note('影袭')
       }
       c.lastFoe=foe
       if(c.skills.includes('rage') && c.hp*2<=c.max){
-        damage=Math.ceil(damage*1.5)
+        damage=percent(damage,100+power(c,'rage'))
         note('老大震怒')
       }
       if(royal[1-i]){
-        damage=Math.ceil(damage*.7)
+        damage=percent(damage,100-royal[1-i])
         notes.push('猫王威压')
       }
       return damage
@@ -44,7 +56,7 @@ function battle(left,right) {
       c.hp=Math.max(0,c.hp-hits[1-i]+block)
       if(!c.hp && c.skills.includes('life') && !c.revived){
         c.revived=true
-        c.hp=Math.ceil(c.max/2)
+        c.hp=percent(c.max,power(c,'life'))
         notes.push('九条命 · 复活')
       }
     })
@@ -61,14 +73,14 @@ function battle(left,right) {
         if(amount) notes.push(c.name+' · '+title+' +'+amount)
       }
       if(c.name==='肥彪' && c.turn%3===0) heal(c.max*.2,'干饭时间')
-      if(c.skills.includes('leech')) heal(hits[i]*.2,'偷吃鱼干')
+      if(c.skills.includes('leech')) heal(percent(hits[i],power(c,'leech')),'偷吃鱼干')
       if(!pair[1-i].hp){
         if(c.name==='刀哥'){
           c.atk=c.base+Math.ceil(c.base*.4*++c.kills)
           notes.push('越战越勇 · 攻 '+c.atk)
           heal(c.max*.25,'回血')
         }
-        if(c.skills.includes('chain')) heal(c.max*.3,'乘胜追击')
+        if(c.skills.includes('chain')) heal(percent(c.max,power(c,'chain')),'乘胜追击')
       }
     })
     frames.push({pair:pair.map(({lastFoe,...c})=>c),hits,notes})
@@ -124,11 +136,33 @@ function createGame(cfg, random=Math.random) {
     if(key==='land') return lands.filter(l=>l.owned).length
     return totals[key]||0
   }
+  function tier(skill){
+    const [id,name,template,key,needs,source,effects,extra]=skill
+    const level=skillLevel(hero,id)
+    const max=effects.length
+    const describe=n=>n?template.replace('#',effects[n-1]+'%'):'未解锁'
+    const conditions=[]
+    if(level<max){
+      conditions.push({title:source,value:progress(skill),need:needs[level]})
+      if(extra?.[level+1]){
+        const place=extra[0]
+        const value=lands.reduce((sum,l)=>sum+(place==='全街'||l.name===place?l.rank||0:0),0)
+        conditions.push({title:place==='全街'?'全街立威等级之和':place+'立威等级',value,need:extra[level+1]})
+      }
+    }
+    const ready=level<max && conditions.every(c=>c.value>=c.need)
+    return {id,name,level,max,conditions,ready,current:describe(level),
+      next:level<max?describe(level+1):'',cost:key==='fish'?needs[level]:0}
+  }
   function unlock(id){
     const skill=cfg.skills.find(s=>s[0]===id)
-    if(!skill || hero.skills.includes(id) || progress(skill)<skill[4])return false
-    if(skill[3]==='fish')state.fish=Math.round(100*(state.fish-skill[4]))/100
-    hero.skills.push(id)
+    if(!skill)return false
+    const {ready,cost,level}=tier(skill)
+    if(!ready)return false
+    state.fish=Math.round(100*(state.fish-cost))/100
+    if(!level)hero.skills.push(id)
+    hero.ranks??={}
+    hero.ranks[id]=level+1
     return true
   }
   const permanent=l=>l.rank>=cfg.maxRank
@@ -239,14 +273,14 @@ function createGame(cfg, random=Math.random) {
     collect(now)
   }
   return Object.assign(state,{snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
-    permanent,progress,unlock,revenue,decay})
+    permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){
   const ok=hit(delay,limit)
   const victim=ok?foe:me
   const punch=ok && !me.hitOnce && me.skills?.includes('punch')
   if(ok) me.hitOnce=true
-  const damage=ok?me.atk*(punch?2:1):foe.atk
+  const damage=ok?percent(me.atk,punch?power(me,'punch'):100):foe.atk
   victim.hp=Math.max(0,victim.hp-damage)
   return {ok,damage,punch,result:!me.hp?-1:!foe.hp?1:0}
 }

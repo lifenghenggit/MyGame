@@ -147,3 +147,51 @@ for(const land of run.lands){
 assert.ok(run.lands.every(run.permanent))
 assert.equal(run.hero.skills.length,config.skills.length)
 console.log('三地永久统治，全技能解锁，重试次数',retries)
+
+// 用真实收服和复战奖励补足三级门槛。
+for(let i=0;i<5;i++) run.encounter(run.spawn())(1,0)
+for(let i=0;i<20;i++) challenge(run.lands[0],'fight')
+for(const skill of config.skills){
+  const t=run.tier(skill)
+  assert.equal(t.level,3,t.name)
+  assert.equal(t.ready,false)
+  assert.equal(run.unlock(t.id),false)
+}
+const copy=createGame(config)
+copy.restore(JSON.parse(JSON.stringify(run.snapshot())),0)
+assert.deepEqual(copy.hero.ranks,run.hero.ranks)
+const money=createGame(config)
+for(const [i,cost] of [32,64,128].entries()){
+  money.fish=cost-1
+  assert.equal(money.unlock('punch'),false)
+  money.fish++
+  assert.ok(money.unlock('punch'))
+  assert.equal(money.fish,0)
+  const cat={...money.hero}
+  assert.equal(strike(cat,c(100,1),0,850).damage,[16,20,24][i])
+  assert.equal(battle([cat],[m]).frames[0].hits[0],[16,20,24][i])
+}
+const stages=createGame(config)
+for(const land of stages.lands) stages.encounter(land)(1,0)
+assert.ok(stages.unlock('king'))
+assert.equal(stages.unlock('king'),false)
+const shop=stages.lands[1]
+for(let i=0;i<3;i++)stages.encounter(shop,'rank')(1,0)
+assert.ok(stages.unlock('shadow'))
+assert.equal(stages.unlock('shadow'),false)
+stages.encounter(shop,'rank')(1,0)
+assert.ok(stages.unlock('shadow'))
+assert.equal(stages.unlock('shadow'),false)
+for(const level of [1,2,3]){
+  const hero=id=>({...c(100,20),skills:[id],ranks:{[id]:level}})
+  const i=level-1
+  const duel=(id,enemy)=>battle([hero(id)],[enemy]).frames
+  assert.equal(duel('king',c(1,100))[0].hits[1],[70,65,60][i])
+  assert.equal(duel('life',c(1,100))[0].pair[0].hp,[50,65,80][i])
+  assert.equal(duel('chain',c(1,70))[0].pair[0].hp,[60,70,80][i])
+  assert.equal(duel('shadow',m)[0].hits[0],[30,35,40][i])
+  assert.equal(duel('rage',c(100,50))[1].hits[0],[30,33,36][i])
+  assert.equal(duel('leech',c(1,20))[0].pair[0].hp,[84,85,86][i])
+  assert.equal(battle([m,hero('guard')],[c(10,30)]).frames[1].pair[0].hp,[85,90,95][i])
+}
+console.log('v0.5 八项技能三级战斗、满级、存档与门槛通过')
