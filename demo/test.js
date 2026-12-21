@@ -401,7 +401,7 @@ for(const roll of [0,.5,.999]){
   const claim=start.encounter(home)
   const batch=claim(1).firstBatch
   assert.equal(batch.length,5)
-  assert.equal(batch.filter(x=>x.grade==='中级').length,roll===0?5:1)
+  assert.equal(batch.filter(x=>x.grade==='中级').length,1)
   assert.equal(batch[Math.floor(roll*5)].grade,'中级')
   assert.equal(claim(1),undefined)
   const back=createGame(config,()=>.5)
@@ -409,4 +409,27 @@ for(const roll of [0,.5,.999]){
   assert.equal(back.encounter(back.lands[0])(1).firstBatch,undefined)
   assert.equal(back.spawn().grade,'普通')
 }
-console.log('v0.8.2 首占保底、其他位置随机、复战与读档通过')
+console.log('v0.8.2 首占保底、其余全普通、复战与读档通过')
+let roll83=.5
+const make83=()=>createGame(config,()=>roll83)
+const t83=make83()
+const middle=batch=>batch.filter(c=>c.grade==='中级').length
+for(let i=0;i<2;i++)t83.encounter(t83.spawn())(1)
+for(let i=0;i<6;i++)assert.equal(middle(t83.streetBatch()),0)
+assert.equal(t83.batchesLeft(),null)
+t83.encounter(t83.spawn())(1)
+for(let i=0;i<4;i++)assert.equal(middle(t83.streetBatch()),0)
+const reload83=make83()
+reload83.restore(JSON.parse(JSON.stringify(t83.snapshot())),Date.now())
+assert.equal(reload83.batchesLeft(),1)
+assert.equal(middle(reload83.streetBatch()),1)
+assert.equal(reload83.batchesLeft(),5)
+reload83.streetBatch()
+assert.equal(middle(reload83.encounter(reload83.lands[0])(1).firstBatch),1)
+assert.equal(reload83.batchesLeft(),5)
+for(let i=0;i<10;i++)assert.equal(middle(reload83.streetBatch()),i%5===4?1:0)
+reload83.streetBatch()
+roll83=0
+assert.equal(middle(reload83.streetBatch()),5)
+assert.equal(reload83.batchesLeft(),5)
+console.log('v0.8.3 三只解锁、第五批保底、提前出中级和读档通过')

@@ -233,10 +233,27 @@ function createGame(cfg, random=Math.random) {
     return Math.min(r.max,r.base+(lands.filter(l=>l.owned).length-1)*r.perLand+
       Math.floor(hero.level/r.levels)*r.perStep)
   }
-  function spawn(){return streetCat(false)}
+  // 前三只街猫只能是普通猫。收服计数不受遣散影响。
+  function batchesLeft(){
+    if(!lands[0].owned && !(totals.street>=3))return null
+    return cfg.rare.pity-(records.dryBatches||0)
+  }
+  function oneRareBatch(){
+    const slot=Math.floor(random()*5)
+    records.dryBatches=0
+    return Array.from({length:5},(_,i)=>streetCat(i===slot))
+  }
+  function streetBatch(){
+    const left=batchesLeft()
+    if(left===1)return oneRareBatch()
+    const batch=Array.from({length:5},spawn)
+    if(left!==null)records.dryBatches=batch.some(c=>c.grade==='中级')?0:(records.dryBatches||0)+1
+    return batch
+  }
+  function spawn(){return streetCat()}
   function streetCat(guaranteed){
     const [name,color]=cfg.breeds[Math.floor(random()*cfg.breeds.length)]
-    const rare=guaranteed || random()<rarePercent()/100
+    const rare=guaranteed ?? (random()<rarePercent()/100)
     const roll=()=>rare?1.1+random()*.3:.65+random()*.35
     const hp=Math.round(hero.hp*roll()),atk=Math.round(hero.atk*roll())
     const cat={name,color,id:++serial,grade:rare?'中级':'普通',hp,atk,talent:rollTalent(!rare)}
@@ -438,9 +455,8 @@ function createGame(cfg, random=Math.random) {
       if(!win && target===lands[0] && !target.owned)notice='以大欺小 · 上阵不足 3 只，肥彪压制了队伍。'
       let firstBatch
       if(refreshStreet){
-        const slot=Math.floor(random()*5)
-        firstBatch=Array.from({length:5},(_,i)=>streetCat(i===slot))
-        notice='猫多势众！街头已免费刷新，至少有一只金色中级猫，快去单挑吧。'
+        firstBatch=oneRareBatch()
+        notice='猫多势众！街头已免费刷新，1 只金色中级猫和 4 只普通猫，快去单挑吧。'
       }
       return {reward,recruit,notice,refreshStreet,firstBatch}
     }
@@ -464,7 +480,7 @@ function createGame(cfg, random=Math.random) {
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
     collect(now)
   }
-  return Object.assign(state,{rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

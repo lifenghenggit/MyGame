@@ -15,7 +15,7 @@ function simulate(seed,minutes){
     const data=JSON.parse(JSON.stringify(g.snapshot()))
     g=createGame(config,rng)
     g.restore(data,now)
-    const batch=Array.from({length:5},()=>g.spawn())
+    const batch=g.streetBatch()
     for(const cat of batch){
       g.encounter(cat)(1,now)
       if(g.pending)g.resolve(null,now)
