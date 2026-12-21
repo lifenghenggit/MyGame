@@ -51,7 +51,7 @@ const before=g.fish
 g.collect(10000)
 g.recall(l,10000)
 g.collect(20000)
-assert.equal(g.fish,before+1.5)
+assert.equal(g.fish,before+0.15)
 assert.ok(g.idle(second))
 assert.equal(g.train('boost'),false)
 assert.equal(g.unlock('king'),false)
@@ -75,7 +75,7 @@ const [fat,black,blade]=sim.cats
 assert.ok(sim.unlock('life') && sim.unlock('rage') && sim.unlock('chain') && sim.unlock('king'))
 assert.equal(sim.unlock('shadow'),false)
 assert.ok(sim.assign(home,fat,0))
-assert.equal(sim.revenue(home),1.95)
+assert.equal(sim.revenue(home),0.2)
 sim.assign(store,black,0)
 assert.equal(sim.decay(store),2.5)
 sim.assign(market,blade,0)
@@ -102,7 +102,7 @@ sim.collect(100*3600000)
 assert.equal(market.fame,20)
 assert.equal(store.raid,null)
 assert.equal(store.fame,100)
-assert.equal(sim.revenue(store),6)
+assert.equal(sim.revenue(store),.6)
 const loaded=createGame(config)
 loaded.restore(JSON.parse(JSON.stringify(sim.snapshot())),100*3600000)
 assert.equal(loaded.lands[0].worker,loaded.cats[0])
@@ -111,7 +111,7 @@ assert.equal(loaded.lands[1].rank,5)
 assert.equal(loaded.progress(config.skills.find(s=>s[0]==='leech')),11)
 
 assert.equal(battle([fat],[c(100,3)]).frames[2].pair[0].hp,37)
-assert.deepEqual(battle([black],[m,m]).frames.map(t=>t.hits[0]),[103,103])
+assert.deepEqual(battle([black],[m,m]).frames.map(t=>t.hits[0]),[120,120])
 assert.deepEqual(battle([blade],[m,m,m]).frames.map(t=>t.hits[0]),[90,126,162])
 assert.ok(sim.unlock("punch"))
 const heroFight=battle([m,sim.hero],[c(80,20),m])
@@ -146,7 +146,7 @@ for(const land of run.lands){
   for(const action of ['fight','rank','rank','rank','rank','rank']){
     while(challenge(land,action)!==1){
       assert.ok(++retries<2000)
-      clock+=300000
+      clock+=3600000
       run.collect(clock)
       if(run.lands[0].owned)challenge(run.lands[0],'fight')
       while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
@@ -231,7 +231,7 @@ assert.equal(econ.price(),10)
 const earn={...econ.spawn(),talent:'招财'}
 econ.encounter(earn)(1,61000)
 econ.assign(alley,earn,61000)
-assert.equal(econ.revenue(alley),2.25)
+assert.equal(econ.revenue(alley),.23)
 const relay=(talent)=>battle([{...m,talent},c(10,10)],[c(50,6)]).frames[1]
 assert.equal(relay('传功').hits[0],16)
 assert.equal(relay('破甲').hits[0],16)
@@ -248,7 +248,7 @@ assert.equal(battle([champ],[c(1000,100)]).frames.length,3)
 let waits=0
 while(run.trial().result!==1){
   assert.ok(++waits<=2000)
-  clock+=60000
+  clock+=3600000
   run.collect(clock)
   while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
 }
@@ -261,7 +261,7 @@ run.trial(true).settle()
 const save=createGame(config)
 save.restore(JSON.parse(JSON.stringify(run.snapshot())),clock)
 assert.ok(save.records.crowned && save.records.solo && save.hero.awake.punch)
-console.log('v0.6 加冕与一猫镇全城通过，额外经营分钟',waits)
+console.log('v0.6 加冕与一猫镇全城通过，额外模拟经营小时',waits)
 
 // V0.7 统治力、跨日、驻守换人、专属天赋
 assert.equal(run.authority().limit,15)
@@ -308,7 +308,7 @@ for(const land of firm.lands.slice(0,2)){
   firm.encounter(clerk)(1,0)
   firm.assign(land,clerk,0)
 }
-assert.equal(firm.revenue(firm.lands[0]),1.65)
+assert.equal(firm.revenue(firm.lands[0]),.17)
 console.log('v0.7 统治力、替换、天赋与每日挑战通过')
 const office=firm.lands[0]
 const staff=office.worker
@@ -323,7 +323,7 @@ staff.talent='地头蛇'
 firm.assign(office,staff,0)
 assert.equal(firm.decay(office),10)
 staff.talent='守财奴'
-assert.equal(firm.revenue(office),2.97)
+assert.equal(firm.revenue(office),.30)
 
 // v0.8 每地独立累计未掉落的胜场，失败不清零，读档后第五胜必得。
 let pity=createGame(config,()=>.8)
@@ -418,6 +418,9 @@ for(let i=0;i<2;i++)t83.encounter(t83.spawn())(1)
 for(let i=0;i<6;i++)assert.equal(middle(t83.streetBatch()),0)
 assert.equal(t83.batchesLeft(),null)
 t83.encounter(t83.spawn())(1)
+for(let i=0;i<10;i++)assert.equal(middle(t83.streetBatch()),0)
+assert.equal(t83.batchesLeft(),null)
+t83.encounter(t83.lands[0])(1)
 for(let i=0;i<4;i++)assert.equal(middle(t83.streetBatch()),0)
 const reload83=make83()
 reload83.restore(JSON.parse(JSON.stringify(t83.snapshot())),Date.now())
@@ -425,11 +428,46 @@ assert.equal(reload83.batchesLeft(),1)
 assert.equal(middle(reload83.streetBatch()),1)
 assert.equal(reload83.batchesLeft(),5)
 reload83.streetBatch()
-assert.equal(middle(reload83.encounter(reload83.lands[0])(1).firstBatch),1)
-assert.equal(reload83.batchesLeft(),5)
+assert.equal(reload83.encounter(reload83.lands[0])(1).firstBatch,undefined)
+assert.equal(reload83.batchesLeft(),4)
+for(let i=0;i<4;i++)reload83.streetBatch()
 for(let i=0;i<10;i++)assert.equal(middle(reload83.streetBatch()),i%5===4?1:0)
 reload83.streetBatch()
 roll83=0
 assert.equal(middle(reload83.streetBatch()),5)
 assert.equal(reload83.batchesLeft(),5)
-console.log('v0.8.3 三只解锁、第五批保底、提前出中级和读档通过')
+console.log('v0.8.4 首占解锁、第五批保底、提前出中级和读档通过')
+
+const hour=3600000
+const city84=createGame(config,()=>.5)
+const base84=city84.lands[0]
+city84.encounter(base84)(1,0)
+city84.assign(base84,city84.cats[0],0)
+const at84=now=>{
+  const game=createGame(config,()=>.5)
+  game.restore(JSON.parse(JSON.stringify(city84.snapshot(0))),now)
+  return game
+}
+const short84=at84(10000)
+assert.equal(short84.claim(),.1)
+assert.equal(short84.claim(true),0)
+assert.equal(at84(10000).claim(true),.2)
+const day84=at84(24*hour)
+assert.equal(day84.bank.duration,8*hour)
+assert.equal(day84.claim(),at84(8*hour).claim())
+const hour84=at84(hour)
+assert.equal(hour84.lands[0].raid,'夜市帮')
+assert.ok(Math.abs(hour84.lands[0].fame-73.75)<.001)
+const saved84=JSON.parse(JSON.stringify(hour84.snapshot(hour)))
+const resumed84=createGame(config)
+resumed84.restore(saved84,hour)
+assert.equal(resumed84.claim(),hour84.claim())
+assert.equal(resumed84.claim(),0)
+city84.hero.atk=100
+city84.hero.hp=200
+city84.encounter(base84,'rank')(1,0)
+assert.equal(city84.cats[0].atk,88)
+assert.equal(city84.cats[0].hp,176)
+assert.equal(base84.boss.atk,9)
+assert.equal(at84(0).cats[0].atk,88)
+console.log('v0.8.4 离线封顶、广告双倍、入侵、威望、领奖与头领成长通过')

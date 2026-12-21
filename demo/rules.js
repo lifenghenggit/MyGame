@@ -233,9 +233,9 @@ function createGame(cfg, random=Math.random) {
     return Math.min(r.max,r.base+(lands.filter(l=>l.owned).length-1)*r.perLand+
       Math.floor(hero.level/r.levels)*r.perStep)
   }
-  // 前三只街猫只能是普通猫。收服计数不受遣散影响。
+
   function batchesLeft(){
-    if(!lands[0].owned && !(totals.street>=3))return null
+    if(!lands[0].owned)return null
     return cfg.rare.pity-(records.dryBatches||0)
   }
   function oneRareBatch(){
@@ -267,9 +267,16 @@ function createGame(cfg, random=Math.random) {
     c.entryShield=percent(c.hp,({小白:35,灰仔:20})[c.name]||0)
   }
   // 训练时补齐老街猫的属性下限，不覆盖更好的随机值。
-  function mentor(){
-    for(const cat of cats){
-      if(cat.grade==='高级')continue
+  function mentor(list=cats){
+    for(const cat of list){
+      if(cat.grade==='高级'){
+        const land=lands.find(l=>l.boss.name===cat.name)
+        const rate=100+(land.rank||0)*cfg.bossStep
+        for(const stat of ['hp','atk']){
+          cat[stat]=percent(Math.max(land.boss[stat],percent(hero[stat],cfg.bossFloor)),rate)
+        }
+        continue
+      }
       const floor=cat.grade==='中级'?75:60
       cat.hp=Math.max(cat.hp,percent(hero.hp,floor))
       cat.atk=Math.max(cat.atk,percent(hero.atk,floor))
@@ -361,15 +368,15 @@ function createGame(cfg, random=Math.random) {
     const factor=p>=100?1.5:p>=80?1.2:p>=50?1:p>=30?.75:p>0?.5:.2
     const bonus=lands.some(x=>x.worker?.talent==='包租公')?1.1:1
     const local=({招财:1.5,守财奴:1.8})[l.worker.talent]||1
-    return Math.round(100*bonus*local*l.rate*factor*(1+l.rank*.2)*(l.worker.name==='肥彪'?1.3:1))/100
+    return Math.round(100*economy.incomeFactor*bonus*local*l.rate*factor*(1+l.rank*.2)*(l.worker.name==='肥彪'?1.3:1))/100
   }
-  function update(l,now){
+  function update(l,now,scale=1){
     if(!l.owned || permanent(l))return false
     const old=Math.floor(l.fame)
     const elapsed=Math.floor(Math.max(0,now-l.updated)/60000)*60000
     l.updated+=elapsed
     const floor=l.worker?.name==='刀哥'?20:0
-    l.fame=Math.max(floor,l.fame-decay(l)*elapsed/3600000)
+    l.fame=Math.max(floor,l.fame-scale*decay(l)*elapsed/3600000)
     if(!l.raid && now>=l.next){
       l.raid=['黑爪帮','夜市帮','鱼骨帮'][Math.floor(random()*3)]
       l.fame=Math.max(floor,l.fame-25)
@@ -439,6 +446,7 @@ function createGame(cfg, random=Math.random) {
         notice='入侵已击退，威望回满！'
       }else if(win && land && action==='rank' && !permanent(target)){
         target.rank++
+        mentor()
         if([3,5].includes(target.rank)){
           recruit=target.boss
         }
@@ -449,6 +457,7 @@ function createGame(cfg, random=Math.random) {
       if(recruit){
         if(land)recruit={...recruit,id:++serial,talent:rollTalent()}
         for(const key of [land?'boss':'street',recruit.name])totals[key]=(totals[key]||0)+1
+        if(land)mentor([recruit])
         if(count(recruit.name)>=cfg.cap || cats.length>=authority().limit)state.pending=recruit
         else {cats.push(recruit);mentor()}
       }
@@ -461,8 +470,42 @@ function createGame(cfg, random=Math.random) {
       return {reward,recruit,notice,refreshStreet,firstBatch}
     }
   }
-  function snapshot(){
-    return {hero,cats,serial,totals,records,pending:state.pending,fish:state.fish,squad:squad.map(c=>c.id),
+  function offline(from,now){
+    if(!Number.isFinite(from) || now<=from)return
+    const duration=Math.min(now-from,Math.max(0,cfg.offline.hours*3600000-(state.bank?.duration||0)))
+    const bank=state.bank??{duration:0,items:{}}
+    let earned=false
+    for(const l of lands){
+      if(!l.owned)continue
+      if(l.worker){
+        let amount=0
+        for(let t=from+cfg.incomeMs;t<=from+duration;t+=cfg.incomeMs){
+          update(l,t,cfg.offline.decay)
+          amount+=Math.round(100*revenue(l))*cfg.offline.rate
+        }
+        if(amount>0){
+          earned=true
+          bank.items[l.name]=(bank.items[l.name]||0)+amount
+        }
+        l.since=now
+      }
+      update(l,now,cfg.offline.decay)
+    }
+    if(earned){
+      bank.duration+=duration
+      state.bank=bank
+    }
+  }
+  function claim(double=false){
+    if(!state.bank)return 0
+    const cents=Object.values(state.bank.items).reduce((a,b)=>a+b,0)
+    const reward=Math.round(cents)*(double?2:1)/100
+    state.bank=null
+    state.fish=Math.round((state.fish+reward)*100)/100
+    return reward
+  }
+  function snapshot(savedAt=Date.now()){
+    return {savedAt,bank:state.bank,hero,cats,serial,totals,records,pending:state.pending,fish:state.fish,squad:squad.map(c=>c.id),
       lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,daily,misses,worker})=>({owned,rank,fame,updated,next,raid,replayAt,daily,misses,worker:worker?.id}))}
   }
   function restore(data,now){
@@ -471,16 +514,19 @@ function createGame(cfg, random=Math.random) {
     Object.assign(totals,data.totals)
     cats.push(...data.cats)
     for(const c of cats)if(c.grade!=='高级' && !c.talent)c.talent=talents[c.id%talents.length]
-    mentor()
     const find=id=>cats.find(c=>c.id===id)
     squad.push(...data.squad.map(find))
     serial=data.serial
     state.pending=data.pending
     state.fish=data.fish
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
+    mentor()
+    state.bank=data.bank
+    if(!lands[0].owned)records.dryBatches=0
+    offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

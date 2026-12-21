@@ -52,7 +52,8 @@ const config = {
     life:{name:'再战一命',rank:10,desc:'每场接力战可复活两次，每次恢复 80% 生命'}
   },
   monarch:{name:'初代猫王',hp:2450,atk:390,color:'#eac45a'},
-  economy:{base:8,step:2,curve:0.13,first:[16,28,44],rank:[12,20,32],replay:[2,4,6],
+  offline:{hours:8,rate:.5,decay:.25},bossFloor:85,bossStep:3,
+  economy:{incomeFactor:0.1,base:8,step:2,curve:0.36,first:[16,28,44],rank:[12,20,32],replay:[2,4,6],
     cooldown:30000,street:8,loss:2,raid:24,crown:100},
   cap:3, refund:4, raidDrop:.05, dailyDrop:.2, pity:5, dailyPower:1.6, maxRank:5, raidMin:10, raidMax:20, adMs:3000, modes:["反应出爪","时机对拳","鱼干拔河","猫猫猜拳"],
   rare:{pity:5,base:2,perLand:4,levels:10,perStep:2,max:20}, windowMs:850, refreshMs:10*60*1000, incomeMs:10000

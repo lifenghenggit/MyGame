@@ -11,10 +11,11 @@ function simulate(seed,minutes){
     while(g.fish>=g.price())g.train(g.hero.level%2?'attack':'health')
   }
   for(let day=1;day<=30;day++)for(let session=0;session<2;session++){
+    const data=JSON.parse(JSON.stringify(g.snapshot(now)))
     now+=43200000-minutes*60000
-    const data=JSON.parse(JSON.stringify(g.snapshot()))
     g=createGame(config,rng)
     g.restore(data,now)
+    g.claim(process.argv.includes("--double"))
     const batch=g.streetBatch()
     for(const cat of batch){
       g.encounter(cat)(1,now)
