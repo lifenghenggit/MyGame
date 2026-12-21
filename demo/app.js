@@ -51,6 +51,7 @@ function goal(){
     return '满编！去「地盘」赢下纸箱巷，必出 1 只中级猫。'
   }
   if(g.records.crowned&&!g.records.solo)return '已加冕！去猫王殿试试「一猫镇全城」。'
+  if(hero.equipped.length<g.slots() && hero.skills.length>hero.equipped.length)return '「成长」还有空槽，装备已学技能才会生效。'
   if(Object.keys(config.awaken).some(id=>g.awakening(id).ready))return '「成长」可以觉醒技能了！'
   const raid=lands.find(l=>l.raid)
   if(raid)return config.regions[raid.region]+' · '+raid.name+' 遭到入侵，去迎战！'
@@ -66,6 +67,7 @@ function goal(){
   return '带队拿下剩余地盘，称霸猫街！'
 }
 function render(next=page){
+  const open=[...document.querySelectorAll('details[data-preview][open]')].map(d=>d.dataset.preview)
   if(next!==page) window.scrollTo(0,0)
   page=next
   document.body.dataset.region=region
@@ -75,6 +77,7 @@ function render(next=page){
   $('#throne').textContent=g.records.solo?'♛ 一猫镇全城 · 已征服':g.records.crowned?'♛ 猫街 King · 单猫挑战':'♛ 挑战猫王 · 最佳伤害 '+g.records.best+' / '+config.monarch.hp
   $('nav').innerHTML=tabs.map((n,i)=>btn(n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
+  for(const el of document.querySelectorAll('details[data-preview]'))el.open=open.includes(el.dataset.preview)
 }
 function countdown(now){
   const seconds=Math.max(0,Math.ceil((refresh-now)/1000))
@@ -163,7 +166,7 @@ function replayLabel(l){
   return wait>0?'练习 '+wait+'s':'复战 +'+g.payout(l,'fight',Date.now())
 }
 function territory(){
-  return regionBar()+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
+  return regionBar()+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p><small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
     lands.map((l,i)=>{
       if(l.region!==region)return ''
       const fixed=g.permanent(l)
@@ -189,24 +192,41 @@ function awakeningBox(id){
   if(!a)return ''
   return '<div class="awaken"><b>'+a.name+' · '+(a.active?'已觉醒':'觉醒')+'</b><p>'+a.desc+'</p>'+
     (a.active?'':a.ready?btn('觉醒 '+a.name,'awaken',id,'full cta'):
-    '<small>技能满级 + 全街立威 '+a.total+' / '+a.rank+'</small>')+'</div>'
+    '<small>技能满级 · '+a.goals.map(([title,value,need])=>title+' '+value+'/'+need).join(' · ')+'</small>')+'</div>'
 }
+const skillName=id=>config.skills.find(s=>s[0]===id)[1]
+function loadout(){
+  const ids=hero.equipped
+  const lines=[]
+  if(ids.includes('revenge')&&!ids.includes('life'))lines.push('背水一战需要同时装备九条命。')
+  if(ids.includes('feast')&&!ids.some(x=>['leech','chain'].includes(x)))lines.push('鲜血盛宴需要偷吃鱼干或乘胜追击提供治疗。')
+  return card('<h2>技能槽 '+ids.length+' / '+g.slots()+'</h2><small>每占领 3 块地盘增加 1 格，最多 6 格。觉醒随技能生效。点击已装备技能可卸下。</small>'+
+    '<div class="sockets">'+ids.map(id=>btn((hero.awake?.[id]?'★ ':'')+skillName(id),'remove',id,'dark')).join('')+
+    '<span>空槽</span>'.repeat(g.slots()-ids.length)+'</div>'+lines.map(line=>'<small class="warn">'+line+'</small>').join(''))
+}
+function wearButton(id){
+  return hero.equipped.includes(id)?btn('已装备 · 卸下','remove',id,'full'):
+    btn(hero.equipped.length<g.slots()?'装备 '+skillName(id):'替换上阵 · '+skillName(id),'equip',id,'full dark')
+}
+let filter='全部'
 function growth(){
   const choices=[['attack','攻击 +3'],['health','生命 +10']]
   return card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
     row(choices.map(([key,title])=>btn(title+' · '+g.price(),'train',key,'',g.fish<g.price())).join('')))+
-    '<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
-    config.skills.map(skill=>{
+    loadout()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
+    row(['全部','已学','可提升'].map(x=>btn(x,'filter',x,filter===x?'dark':'')).join(''))+
+    (config.skills.map(skill=>{
       const {id,name,level,max,current,next,conditions,ready,cost}=g.tier(skill)
+      if(filter==='已学'&&!level || filter==='可提升'&&!ready&&!g.awakening(id).ready)return ''
       const badge=hero.awake?.[id]?'已觉醒':level===max?'Lv.3 · 已满级':level?'Lv.'+level:'未解锁'
       const action=(cost?'花 '+cost+' 小鱼干':'')+(level?'升级':'解锁')+' '+name
       return card(row('<b>'+name+'</b><b class="badge">'+badge+'</b>')+
-        (level?'<p>'+current+'</p>':'')+
+        (level?'<p>'+current+'</p>'+wearButton(id):'')+
         (next?'<p class="preview">Lv.'+(level+1)+' · '+next+'</p>':'')+
         conditions.map(({title,value,need})=>'<div>'+row('<small>'+title+'</small><small>'+value+' / '+need+'</small>')+
           '<progress max="'+need+'" value="'+Math.min(value,need)+'"></progress></div>').join('')+
-        (ready?btn(action,'unlock',id,'full cta'):'')+awakeningBox(id))
-    }).join('')
+        (ready?btn(action,'unlock',id,'full cta'):'')+(level===max?awakeningBox(id):'<details data-preview="'+id+'"><summary>觉醒预览 · '+config.awaken[id].name+'</summary>'+awakeningBox(id)+'</details>'))
+    }).join('')||'<p>暂无匹配技能，切换到「全部」查看解锁条件。</p>')
 }
 function offlineTotal(){
   return Math.round(Object.values(g.bank.items).reduce((a,b)=>a+b,0))
@@ -479,13 +499,20 @@ document.addEventListener('click',e=>{
       break
     }
     case 'recall': g.recall(l,Date.now()); break
+    case 'filter':filter=arg;break
+    case 'remove':g.remove(arg);break
+    case 'equip':
+      if(g.equip(arg))break
+      return popup('<h2>装备 '+skillName(arg)+'</h2><p>选择要换下的技能，保留等级和觉醒。</p>'+
+        hero.equipped.map(id=>btn('换下 '+skillName(id),'swap',arg+','+id,'full dark')).join('')+btn('取消','close','','full'))
+    case 'swap':g.equip(...arg.split(','));break
     case 'unlock':
       if(g.unlock(arg)){
         render()
         const skill=config.skills.find(s=>s[0]===arg)
         const t=g.tier(skill)
         return popup('<h2>'+t.name+' · Lv.'+t.level+'</h2><p>'+t.current+'</p>'+
-          (t.next?'<small>下一级 · '+t.next+'</small>':'<b>已满级</b>')+btn('收下','close','','full cta'))
+          (t.next?'<small>下一级 · '+t.next+'</small>':'<b>已满级</b>')+(hero.equipped.includes(arg)?'<small>当前已装备</small>':wearButton(arg))+btn('收下','close','','full cta'))
       }
       break
     case 'train':

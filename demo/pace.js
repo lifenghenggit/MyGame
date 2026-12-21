@@ -8,6 +8,9 @@ function simulate(seed,minutes){
   function learn(){
     for(const [id] of config.skills)while(g.unlock(id)){}
     for(const id of Object.keys(config.awaken))g.awaken(id)
+    for(const id of [...g.hero.equipped])g.remove(id)
+    const plan=process.argv.includes('--defense')?['life','wall','king','punch','leech','rage','guard']:['punch','life','king','leech','rage','wind','guard']
+    for(const id of plan)g.equip(id)
     while(g.fish>=g.price())g.train(g.hero.level%2?'attack':'health')
   }
   for(let day=1;day<=30;day++)for(let session=0;session<2;session++){

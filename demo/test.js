@@ -57,6 +57,7 @@ assert.equal(g.train('boost'),false)
 assert.equal(g.unlock('king'),false)
 const balance=g.fish
 assert.ok(g.unlock('punch'))
+assert.ok(g.equip('punch'))
 assert.equal(g.unlock('punch'),false)
 assert.equal(g.fish,balance-32)
 const foe=c(50,5)
@@ -114,7 +115,7 @@ assert.equal(battle([fat],[c(100,3)]).frames[2].pair[0].hp,37)
 assert.deepEqual(battle([black],[m,m]).frames.map(t=>t.hits[0]),[120,120])
 assert.deepEqual(battle([blade],[m,m,m]).frames.map(t=>t.hits[0]),[90,126,162])
 assert.ok(sim.unlock("punch"))
-const heroFight=battle([m,sim.hero],[c(80,20),m])
+const heroFight=battle([m,{...sim.hero,equipped:sim.hero.skills}],[c(80,20),m])
 const notes=heroFight.frames.flatMap(f=>f.notes).join(' ')
 for(const skill of ['重爪','猫王威压','九条命','兄弟撑腰','偷吃鱼干','老大震怒','影袭'])assert.ok(notes.includes(skill),skill)
 assert.equal(battle([{...c(20,3),skills:['chain']}],[c(1,8)]).frames[0].pair[0].hp,18)
@@ -131,6 +132,7 @@ for(let i=0;i<5;i++){
 }
 function learn(){
   for(const [id] of config.skills)run.unlock(id)
+  for(const id of ['life','punch','leech','king','rage','wind'])run.equip(id)
 }
 let clock=0
 function challenge(land,action){
@@ -164,6 +166,10 @@ console.log('九地永久统治，全技能解锁，重试次数',retries)
 
 // 用真实收服和复战奖励补足三级门槛。
 for(let i=0;i<5;i++){run.encounter(run.spawn())(1,clock);if(run.pending)run.resolve(null,clock)}
+for(const [name] of [...config.breeds,...config.visitors.flat()]){
+  run.encounter({...run.spawn(),name})(1,clock)
+  if(run.pending)run.resolve(null,clock)
+}
 for(let i=0;i<3;i++){clock+=60000;run.collect(clock);learn()}
 for(const skill of config.skills){
   const t=run.tier(skill)
@@ -181,6 +187,7 @@ for(const [i,cost] of [32,64,128].entries()){
   money.fish++
   assert.ok(money.unlock('punch'))
   assert.equal(money.fish,0)
+  if(!i)money.equip('punch')
   const cat={...money.hero}
   assert.equal(strike(cat,c(100,1),0,850).damage,[16,20,24][i])
   assert.equal(battle([cat],[m]).frames[0].hits[0],[16,20,24][i])
@@ -514,3 +521,65 @@ assert.equal(bout90('公爵')[0].hits[1],8)
 assert.equal(bout90('白虎')[1].hits[0],16)
 assert.equal(bout90('独眼')[2].hits[0],11)
 console.log('三区解锁、39 项图鉴、保底、六位头领通过')
+
+// v0.9.3 已学、装备、觉醒分别记录，移除后不得残留被动或全队光环。
+const kit=createGame(config,()=>.5)
+kit.fish=500
+assert.equal(kit.slots(),3)
+assert.equal(kit.equip('punch'),false)
+kit.unlock('punch')
+assert.equal(strike({...kit.hero},c(100,1),0,850).damage,8)
+kit.equip('punch')
+assert.equal(strike({...kit.hero},c(100,1),0,850).damage,16)
+assert.equal(kit.equip('punch'),false)
+for(let i=0;i<3;i++)kit.encounter(kit.spawn())(1,0)
+kit.encounter(kit.lands[0])(1,0)
+for(const id of ['life','guard','leech'])assert.ok(kit.unlock(id))
+kit.equip('guard');kit.equip('life')
+assert.equal(kit.equip('leech'),false)
+assert.ok(kit.equip('leech','punch'))
+assert.equal(strike({...kit.hero},c(100,1),0,850).damage,8)
+for(const l of kit.lands.slice(1)){
+  kit.encounter(l)(1,0)
+  if(kit.pending)kit.resolve(null,0)
+}
+assert.equal(kit.slots(),6)
+assert.ok(!kit.hero.skills.includes('wind'))
+assert.ok(kit.unlock('wind'))
+assert.equal(kit.unlock('wind'),false)
+const h93=(ids,awake=ids)=>({...c(100,20),skills:ids,equipped:ids,ranks:Object.fromEntries(ids.map(id=>[id,3])),awake:Object.fromEntries(awake.map(id=>[id,true]))})
+const frames93=(ids,foe=c(100,10),awake=ids)=>battle([h93(ids,awake)],[foe]).frames
+assert.equal(frames93(['wall'],c(500,200))[2].pair[0].hp,1)
+assert.equal(frames93(['domain'])[0].hits[1],8)
+assert.equal(frames93(['wind'])[1].hits[0],10)
+assert.equal(frames93(['wind'])[1].hits[1],0)
+assert.equal(frames93(['shadow'])[0].hits[1],0)
+assert.equal(frames93(['king'])[0].hits[1],5)
+assert.equal(frames93(['life','revenge'],c(500,200))[1].hits[1],0)
+assert.equal(frames93(['life','revenge'],c(500,200))[2].hits[0],50)
+assert.equal(frames93(['leech','feast'],{...c(100,1),entryShield:100})[0].pair[0].shield,5)
+assert.equal(frames93(['rage'],c(500,90))[1].hits[0],38)
+assert.equal(battle([m,h93(['guard'])],[c(100,3)]).frames[1].hits[0],22)
+assert.equal(battle([h93(['chain'])],[m,m]).frames[1].hits[1],0)
+assert.equal(battle([m,h93(['will'])],[m,m]).frames[1].hits[0],23)
+assert.deepEqual(battle([{...h93(['king','domain','shadow','wind']),equipped:[]}],[c(100,10)]).frames[0].hits,[20,10])
+assert.equal(run.slots(),6)
+assert.deepEqual(copy.hero.equipped,run.hero.equipped)
+console.log('v0.9.3 技能槽、换装与觉醒联动通过')
+assert.equal(Object.keys(config.awaken).length,14)
+for(const [name] of [...config.breeds,...config.visitors.flat()]){
+  run.encounter({...run.spawn(),name,grade:'中级'})(1,clock)
+  if(run.pending)run.resolve(null,clock)
+}
+for(const [id] of config.skills){
+  if(!run.awakening(id).active)assert.ok(run.awaken(id),id)
+  assert.equal(run.awaken(id),false)
+}
+assert.equal(run.hero.equipped.length,6)
+const champion=JSON.parse(JSON.stringify(run.snapshot(clock)))
+const persisted=createGame(config)
+persisted.restore(champion,clock)
+assert.deepEqual(persisted.hero.equipped,run.hero.equipped)
+assert.equal(Object.keys(persisted.hero.awake).length,14)
+assert.equal(persisted.slots(),6)
+console.log('14 项觉醒全部可达，称王后仍保留 6 槽')
