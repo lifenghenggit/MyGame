@@ -70,7 +70,7 @@ assert.equal(sim.cats.length,3)
 for(const cat of [...sim.cats])sim.dismiss(cat)
 assert.ok(sim.unlock('guard') && sim.unlock('leech'))
 const [home,store,market]=sim.lands
-for(const land of sim.lands)sim.encounter(land)(1,0)
+for(const land of sim.lands.slice(0,3))sim.encounter(land)(1,0)
 const [fat,black,blade]=sim.cats
 assert.ok(sim.unlock('life') && sim.unlock('rage') && sim.unlock('chain') && sim.unlock('king'))
 assert.equal(sim.unlock('shadow'),false)
@@ -153,14 +153,14 @@ for(const land of run.lands){
     }
     if(action==='fight'){
       run.squad.shift()
-      run.squad.push(run.cats.at(-1))
+      run.squad.push(run.cats.filter(run.idle).at(-1))
       assert.ok(run.assign(land,run.cats.find(run.idle),clock))
     }
   }
 }
 assert.ok(run.lands.every(run.permanent))
 assert.equal(run.hero.skills.length,config.skills.length)
-console.log('三地永久统治，全技能解锁，重试次数',retries)
+console.log('九地永久统治，全技能解锁，重试次数',retries)
 
 // 用真实收服和复战奖励补足三级门槛。
 for(let i=0;i<5;i++){run.encounter(run.spawn())(1,clock);if(run.pending)run.resolve(null,clock)}
@@ -186,7 +186,7 @@ for(const [i,cost] of [32,64,128].entries()){
   assert.equal(battle([cat],[m]).frames[0].hits[0],[16,20,24][i])
 }
 const stages=createGame(config)
-for(const land of stages.lands) stages.encounter(land)(1,0)
+for(const land of stages.lands.slice(0,3)) stages.encounter(land)(1,0)
 assert.ok(stages.unlock('king'))
 assert.equal(stages.unlock('king'),false)
 const shop=stages.lands[1]
@@ -471,3 +471,46 @@ assert.equal(city84.cats[0].hp,176)
 assert.equal(base84.boss.atk,9)
 assert.equal(at84(0).cats[0].atk,88)
 console.log('v0.8.4 离线封顶、广告双倍、入侵、威望、领奖与头领成长通过')
+
+// v0.9 不同区域分别累计保底，图鉴记录征服而非库存。
+let draws90=[]
+const city=createGame(config,()=>draws90.shift()??.5)
+const recruit90=cat=>{
+  const result=city.encounter(cat)(1,0)
+  if(city.pending)city.resolve(null,0)
+  return result
+}
+assert.deepEqual(city.streetBatch(1),[])
+assert.equal(recruit90(city.lands[3]).reward,0)
+assert.equal(city.lands[3].owned,false)
+for(let area=0;area<3;area++){
+  assert.ok(city.unlocked(area))
+  const zone=city.lands.slice(3*area,3*area+3)
+  recruit90(zone[0]);recruit90(zone[1])
+  assert.ok(!city.unlocked(area+1))
+  recruit90(zone[2])
+  assert.ok(zone.every(l=>l.rank===0))
+  if(area>0)assert.equal(city.batchesLeft(area),5)
+  const breeds=[config.breeds,...config.visitors][area]
+  for(const mid of [true,false]){
+    draws90=breeds.flatMap((_,i)=>[(i+.5)/5,mid?0:.9,.5,.5,.5])
+    const batch=city.streetBatch(area)
+    assert.deepEqual(batch.map(x=>x.name),breeds.map(b=>b[0]))
+    assert.equal(middle(batch),mid?5:0)
+    batch.forEach(recruit90)
+  }
+}
+assert.equal(Object.keys(city.records.album).length,39)
+city.cats.filter(city.idle).forEach(c=>city.dismiss(c))
+const again90=createGame(config)
+again90.restore(JSON.parse(JSON.stringify(city.snapshot(0))),0)
+assert.equal(Object.keys(again90.records.album).length,39)
+assert.deepEqual([0,1,2].map(r=>again90.batchesLeft(r)),[4,4,4])
+const bout90=name=>battle([{name,hp:20,atk:8}],[c(100,10)]).frames
+assert.equal(bout90('花姐')[0].pair[0].hp,12)
+assert.equal(bout90('大福')[0].pair[0].hp,18)
+assert.equal(bout90('闪电')[1].hits[0],16)
+assert.equal(bout90('公爵')[0].hits[1],8)
+assert.equal(bout90('白虎')[1].hits[0],16)
+assert.equal(bout90('独眼')[2].hits[0],11)
+console.log('三区解锁、39 项图鉴、保底、六位头领通过')

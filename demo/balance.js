@@ -9,8 +9,8 @@ for(let seed=1;seed<=100;seed++){
     let n=Math.imul(seed*3+i,2654435761)
     return createGame(cfg,()=>((n=Math.imul(n,1664525)+1013904223>>>0)/2**32)).spawn()
   })
-  for(const [i,l] of g.lands.entries())for(let r=0;r<=5;r++){
-    l.rank=r-1
+  for(const [i,l] of g.lands.slice(0,3).entries())for(let r=0;r<=5;r++){
+    l.owned=true; l.rank=r-1
     const foe=g.enemies(l,r?'rank':'fight')
     const hero={...g.hero,hp:[24,54,94][i],atk:[8,17,29][i],
       skills:[[],['life','punch'],['life','punch','king','guard']][i]}

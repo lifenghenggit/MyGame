@@ -3,25 +3,24 @@ const g=createGame(config)
 const {hero,cats,squad,lands}=g
 const modal=$('dialog')
 const tabs=['街头','小弟','地盘','成长']
-const saveKey='catstreet-v81'
-let page=0,pool,refresh,hiddenAt=null
+const saveKey='catstreet-v91'
+let region=0,districts=[],page=0,pool,refresh,hiddenAt=null
 try{
   const saved=JSON.parse(localStorage.getItem(saveKey))
   if(saved){
     g.restore(saved.game,Date.now())
-    pool=saved.pool
-    if(!lands[0].owned)pool=pool.map(c=>c?.grade==="中级"?g.spawn():c)
-    const traits=Object.keys(config.talents)
-    pool.forEach(c=>{if(c && !c.talent)c.talent=traits[c.id%traits.length]})
-    refresh=saved.refresh
+    districts=saved.districts
+    region=saved.region
+    ;({pool,refresh}=districts[region])
   }
 }catch{ $('#saveState').textContent='本机存档不可用' }
 function save(){
-  try{localStorage.setItem(saveKey,JSON.stringify({game:g.snapshot(hiddenAt??Date.now()),pool,refresh}))}
+  districts[region]={pool,refresh}
+  try{localStorage.setItem(saveKey,JSON.stringify({game:g.snapshot(hiddenAt??Date.now()),districts,region}))}
   catch{$('#saveState').textContent='本机存档不可用'}
 }
 function spawnBatch(batch){
-  pool=batch??g.streetBatch()
+  pool=batch??g.streetBatch(region)
   refresh=Date.now()+config.refreshMs
 }
 if(!pool || Date.now()>=refresh) spawnBatch()
@@ -53,7 +52,9 @@ function goal(){
   }
   if(g.records.crowned&&!g.records.solo)return '已加冕！去猫王殿试试「一猫镇全城」。'
   if(Object.keys(config.awaken).some(id=>g.awakening(id).ready))return '「成长」可以觉醒技能了！'
-  if(lands.some(l=>l.raid)) return '地盘遭到入侵！去迎战，恢复威望。'
+  const raid=lands.find(l=>l.raid)
+  if(raid)return config.regions[raid.region]+' · '+raid.name+' 遭到入侵，去迎战！'
+  if(g.unlocked(region+1))return '切换到'+config.regions[region+1]+'，发现新猫和新地盘。'
   if(config.skills.some(k=>g.tier(k).ready))return '「成长」可解锁或升级技能！'
   if(lands.every(g.permanent)&&!g.records.crowned)return '全街永久统治！带队挑战初代猫王。'
   if(lands.every(g.permanent))return '全街永久统治！所有地盘免受入侵。'
@@ -67,6 +68,7 @@ function goal(){
 function render(next=page){
   if(next!==page) window.scrollTo(0,0)
   page=next
+  document.body.dataset.region=region
   save()
   balance()
   $('#guide').innerHTML='<b>统治力 '+cats.length+'/'+g.authority().limit+'</b> · 　'+goal()
@@ -78,15 +80,35 @@ function countdown(now){
   const seconds=Math.max(0,Math.ceil((refresh-now)/1000))
   return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
 }
+function regionBar(){
+  return row(config.regions.map((name,i)=>{
+    const area=lands.filter(l=>l.region===i)
+    const info=!g.unlocked(i)?'未开放':area.some(l=>l.raid)?'有入侵':area.filter(l=>l.owned).length+'/3'
+    return btn(name+'<br>'+info,'region',i,region===i?'dark':'',!g.unlocked(i))
+  }).join(''))+'<small>占齐本区 3 块地盘即可开放下一区，无需立威满级。</small>'
+}
+function album(){
+  const seen=g.records.album
+  const mark=(quality,name)=>seen[quality+name]?'✓':'○'
+  const pages=[config.breeds,...config.visitors].map((breeds,i)=>{
+    const bosses=lands.filter(l=>l.region===i).map(l=>l.boss.name)
+    const score=breeds.reduce((n,[name])=>n+Number(!!seen['普通'+name])+Number(!!seen['中级'+name]),0)+
+      bosses.filter(name=>seen['高级'+name]).length
+    return card('<h2>'+config.regions[i]+' · '+score+'/13</h2>'+
+      breeds.map(([name,color])=>row(face({color})+'<b>'+name+'</b><span>普通 '+mark('普通',name)+'　中级 '+mark('中级',name)+'</span>')).join('')+
+      '<p>头领 · '+bosses.map(name=>name+mark('高级',name)).join('　')+'</p>')
+  })
+  popup('<h2>猫咪图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+pages.join('')+btn('返回','close','','full dark'))
+}
 function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
     btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
-  return row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
+  return regionBar()+btn('猫咪图鉴 · '+Object.keys(g.records.album).length+'/39','album','','full')+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>'+(lands[0].owned?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首占纸箱巷必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
-    '<p>'+(g.batchesLeft()===null?'首占纸箱巷后开启五批保底':g.batchesLeft()===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft()+' 批内必出中级猫')+'</p>'+
+    '<p>'+(g.batchesLeft(region)===null?'首占纸箱巷后开启五批保底':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
     (lands[0].owned?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
     card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
@@ -133,7 +155,7 @@ function roster(){
 function skillInfo(c){
   const trait=c.talent? '<small class="trait">'+c.talent+' · '+config.talents[c.talent]+'</small>':''
   const a=config.bosses[c.name]
-  const rare=c.grade==='中级'?'<small>中级接力专长 · '+config.rareSkills[c.name]+'</small>':''
+  const rare=c.grade==='中级'?'<small>中级接力专长 · '+config.rareSkills[g.specialty(c)]+'</small>':''
   return rare+trait+(a?'<small>战 · '+a[0]+'　'+a[1]+'<br>营 · '+a[2]+'　'+a[3]+'</small>':'')
 }
 function replayLabel(l){
@@ -141,12 +163,13 @@ function replayLabel(l){
   return wait>0?'练习 '+wait+'s':'复战 +'+g.payout(l,'fight',Date.now())
 }
 function territory(){
-  return '<h2>地盘 '+lands.filter(l=>l.owned).length+'/3</h2><p>'+lineup()+'</p>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
+  return regionBar()+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
     lands.map((l,i)=>{
+      if(l.region!==region)return ''
       const fixed=g.permanent(l)
       const boss=g.enemies(l,l.owned&&!fixed?'rank':'fight').at(-1)
       if(!l.owned)return card('<h2>'+l.name+'</h2><p>'+l.guards.length+' 名守卫 → '+boss.name+' · '+stats(boss)+'</p>'+
-        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首占免费刷新街头，固定 1 只中级和 4 只普通。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
+        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首占免费刷新街头，固定 1 只中级和 4 只普通。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。','花姐能吸血，集中爆发。','先破盾再接重爪。','在第二击前击败闪电。','破甲可抵消铁壁。','别让白虎在半血下久战。','独眼能再起，留强力队员压轴。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
       const raid=l.raid?'<div class="alert"><b>'+l.raid+' 来袭 · '+({黑爪帮:'攻击 +25%',鱼骨帮:'生命 +25%',夜市帮:'多一名打手'}[l.raid])+'</b><p>威望受损，击退得 24 小鱼干，威望回满</p>'+btn('迎战入侵','raid',i,'full cta')+'</div>':''
       return card(row('<h2>'+l.name+'</h2><b>'+(fixed?'永久统治':'立威 '+l.rank+' / 5')+'</b>')+
         '<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
@@ -331,9 +354,9 @@ function throne(){
   const {crowned,solo,best}=g.records
   popup('<div class="royal">'+face(config.monarch)+'<h2>'+(crowned?'阿橘已加冕':'初代猫王')+'</h2><p>'+stats(config.monarch)+'</p>'+
     '<progress max="'+config.monarch.hp+'" value="'+best+'"></progress><p>最佳伤害 '+best+' / '+config.monarch.hp+'</p></div>'+
-    '<p>'+lineup()+'</p><small>先占领三地，练出双觉醒再来挑战。开局也可试打。首胜 +100 小鱼干，解锁单猫挑战。落败不扣资源，无保底。</small>'+
+    '<p>'+lineup()+'</p><small>先征服三区，练出双觉醒再来挑战。开局也可试打。首胜 +100 小鱼干，解锁单猫挑战。落败不扣资源，无保底。</small>'+
     btn(crowned?'再战猫王':'挑战初代猫王','monarch','','full cta')+
-    (crowned?'<p>阿橘独自连续挑战肥彪、黑仔、刀哥，胜者保留余血。</p>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
+    (crowned?'<p>老街挑战 · 阿橘独自连续挑战肥彪、黑仔、刀哥，胜者保留余血。</p>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
     btn('返回','close','','full'))
 }
 function royalBattle(solo){
@@ -395,6 +418,16 @@ document.addEventListener('click',e=>{
   const i=Number(arg), c=cats.find(cat=>cat.id===i), l=lands[i]
   modal.close()
   switch(cmd){
+    case 'album':return album()
+    case 'region':{
+      if(i===region || !g.unlocked(i))return
+      districts[region]={pool,refresh}
+      region=i
+      const area=districts[i]
+      if(!area || area.refresh<=Date.now())spawnBatch()
+      else {pool=area.pool;refresh=area.refresh}
+      return render()
+    }
     case 'throne': return throne()
     case 'monarch': return royalBattle(false)
     case 'solo': return royalBattle(true)

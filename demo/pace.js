@@ -16,7 +16,7 @@ function simulate(seed,minutes){
     g=createGame(config,rng)
     g.restore(data,now)
     g.claim(process.argv.includes("--double"))
-    const batch=g.streetBatch()
+    const batch=g.streetBatch(g.unlocked(2)?2:g.unlocked(1)?1:0)
     for(const cat of batch){
       g.encounter(cat)(1,now)
       if(g.pending)g.resolve(null,now)
@@ -43,15 +43,15 @@ function simulate(seed,minutes){
         }
         if(!l.worker)g.assign(l,g.cats.find(g.idle),now)
       }
-      if(g.trial().result===1){marks[3]=day;return marks}
+      if(g.trial().result===1){marks[9]=day;return marks}
     }
   }
   return marks
 }
 for(const minutes of [5,10,15]){
   const runs=Array.from({length:50},(_,i)=>simulate(i+1,minutes))
-  console.log(minutes*2+' 分钟/日', [0,1,2,3].map(i=>{
+  console.log(minutes*2+' 分钟/日', [0,2,5,8,9].map(i=>{
     const days=runs.map(m=>m[i]||31).sort((a,b)=>a-b)
     return [days[0],days[24],days[49]]
-  }),runs.filter(m=>m[3]>=7&&m[3]<=14).length)
+  }),runs.filter(m=>m[9]>=7&&m[9]<=14).length)
 }
