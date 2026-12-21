@@ -31,8 +31,8 @@ function simulate(seed,minutes){
         if(action){
           const result=battle([...g.squad,g.hero],g.enemies(l,action)).result
           const receipt=g.encounter(l,action)(result,now)
-          if(receipt.refreshStreet)for(let j=0;j<5;j++){
-            g.encounter(g.spawn())(1,now)
+          for(const newcomer of receipt.firstBatch||[]){
+            g.encounter(newcomer)(1,now)
             if(g.pending)g.resolve(null,now)
           }
           if(g.pending)g.resolve(null,now)

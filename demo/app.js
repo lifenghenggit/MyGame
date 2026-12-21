@@ -19,8 +19,8 @@ function save(){
   try{localStorage.setItem(saveKey,JSON.stringify({game:g.snapshot(),pool,refresh}))}
   catch{$('#saveState').textContent='本机存档不可用'}
 }
-function spawnBatch(){
-  pool=Array.from({length:5},g.spawn)
+function spawnBatch(batch){
+  pool=batch??Array.from({length:5},g.spawn)
   refresh=Date.now()+config.refreshMs
 }
 if(!pool || Date.now()>=refresh) spawnBatch()
@@ -81,7 +81,7 @@ function street(){
   return row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
-    row('<small>'+(lands[0].owned?'下批中级 · 每只 '+g.rarePercent()+'%':'首占纸箱巷解锁中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
+    row('<small>'+(lands[0].owned?'下批中级 · 每只 '+g.rarePercent()+'%':'首占纸箱巷必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
     (lands[0].owned?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
     card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
@@ -128,7 +128,7 @@ function territory(){
       const fixed=g.permanent(l)
       const boss=g.enemies(l,l.owned&&!fixed?'rank':'fight').at(-1)
       if(!l.owned)return card('<h2>'+l.name+'</h2><p>'+l.guards.length+' 名守卫 → '+boss.name+' · '+stats(boss)+'</p>'+
-        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首占免费刷新街头，不保证出中级猫。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
+        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首占免费刷新街头，必出至少一只中级猫。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
       const raid=l.raid?'<div class="alert"><b>'+l.raid+' 来袭 · '+({黑爪帮:'攻击 +25%',鱼骨帮:'生命 +25%',夜市帮:'多一名打手'}[l.raid])+'</b><p>威望受损，击退得 24 小鱼干，威望回满</p>'+btn('迎战入侵','raid',i,'full cta')+'</div>':''
       return card(row('<h2>'+l.name+'</h2><b>'+(fixed?'永久统治':'立威 '+l.rank+' / 5')+'</b>')+
         '<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
@@ -200,8 +200,8 @@ function fighter(c){return {...c,max:c.hp}}
 let busy=false
 function finish(settle,result,history='',retry=''){
   g.collect(Date.now())
-  const {reward,recruit,notice,refreshStreet}=settle(result)
-  if(refreshStreet)spawnBatch()
+  const {reward,recruit,notice,refreshStreet,firstBatch}=settle(result)
+  if(firstBatch)spawnBatch(firstBatch)
   busy=false
   render()
   if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+history)

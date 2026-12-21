@@ -393,3 +393,20 @@ const boundary=createGame(config,()=>.02)
 boundary.lands[0].owned=true
 assert.equal(boundary.spawn().grade,'普通')
 console.log('v0.8.1 满编教学、首占刷新、动态概率通过')
+
+for(const roll of [0,.5,.999]){
+  const start=createGame(config,()=>roll)
+  const home=start.lands[0]
+  assert.equal(start.encounter(home)(-1).firstBatch,undefined)
+  const claim=start.encounter(home)
+  const batch=claim(1).firstBatch
+  assert.equal(batch.length,5)
+  assert.equal(batch.filter(x=>x.grade==='中级').length,roll===0?5:1)
+  assert.equal(batch[Math.floor(roll*5)].grade,'中级')
+  assert.equal(claim(1),undefined)
+  const back=createGame(config,()=>.5)
+  back.restore(JSON.parse(JSON.stringify(start.snapshot())),Date.now())
+  assert.equal(back.encounter(back.lands[0])(1).firstBatch,undefined)
+  assert.equal(back.spawn().grade,'普通')
+}
+console.log('v0.8.2 首占保底、其他位置随机、复战与读档通过')

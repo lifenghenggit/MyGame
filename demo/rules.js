@@ -233,9 +233,10 @@ function createGame(cfg, random=Math.random) {
     return Math.min(r.max,r.base+(lands.filter(l=>l.owned).length-1)*r.perLand+
       Math.floor(hero.level/r.levels)*r.perStep)
   }
-  function spawn(){
+  function spawn(){return streetCat(false)}
+  function streetCat(guaranteed){
     const [name,color]=cfg.breeds[Math.floor(random()*cfg.breeds.length)]
-    const rare=random()<rarePercent()/100
+    const rare=guaranteed || random()<rarePercent()/100
     const roll=()=>rare?1.1+random()*.3:.65+random()*.35
     const hp=Math.round(hero.hp*roll()),atk=Math.round(hero.atk*roll())
     const cat={name,color,id:++serial,grade:rare?'中级':'普通',hp,atk,talent:rollTalent(!rare)}
@@ -435,8 +436,13 @@ function createGame(cfg, random=Math.random) {
         else {cats.push(recruit);mentor()}
       }
       if(!win && target===lands[0] && !target.owned)notice='以大欺小 · 上阵不足 3 只，肥彪压制了队伍。'
-      if(refreshStreet)notice='猫多势众！中级猫已解锁，街头已免费刷新一批。'
-      return {reward,recruit,notice,refreshStreet}
+      let firstBatch
+      if(refreshStreet){
+        const slot=Math.floor(random()*5)
+        firstBatch=Array.from({length:5},(_,i)=>streetCat(i===slot))
+        notice='猫多势众！街头已免费刷新，至少有一只金色中级猫，快去单挑吧。'
+      }
+      return {reward,recruit,notice,refreshStreet,firstBatch}
     }
   }
   function snapshot(){
