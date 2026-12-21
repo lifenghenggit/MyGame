@@ -19,9 +19,9 @@ assert.equal(g.train('health'),false)
 const first=g.spawn(),second=g.spawn()
 assert.notEqual(first.id,second.id)
 assert.equal(first.grade,'普通')
-assert.equal(createGame(config,()=>0).spawn().grade,'中级')
+assert.equal(createGame(config,()=>0).spawn().grade,'普通')
 const l=g.lands[0]
-const fight=()=>battle([...g.squad,g.hero],[...l.guards,l.boss]).result
+const fight=()=>battle([...g.squad,g.hero],g.enemies(l)).result
 assert.equal(fight(),-1)
 for(const target of [first,l]){
   const settle=g.encounter(target)
@@ -34,8 +34,13 @@ for(const cat of [first,second]) g.encounter(cat)(1)
 g.squad.push(first)
 assert.notEqual(fight(),1)
 g.squad.push(second)
+assert.equal(fight(),-1)
+const third=g.spawn()
+g.encounter(third)(1)
+g.squad.push(third)
 assert.equal(fight(),1)
-g.squad.pop()
+g.squad.splice(1)
+g.dismiss(third)
 g.encounter(l)(1)
 g.encounter(l)(1)
 assert.equal(g.cats.length,3)
@@ -338,8 +343,10 @@ for(let i=1;i<=6;i++){
 assert.equal(pity.count('肥彪'),2)
 assert.equal(pity.enemies(pity.lands[0],'daily').at(-1).hp,61)
 for(const [i,[name]] of config.breeds.entries()){
-  const draws=[(i+.5)/5,.049,.5,.5,0]
-  const cat=createGame(config,()=>draws.shift()).spawn()
+  const draws=[(i+.5)/5,.019,.5,.5,0]
+  const unlocked=createGame(config,()=>draws.shift())
+  unlocked.lands[0].owned=true
+  const cat=unlocked.spawn()
   assert.equal(cat.grade,'中级')
   assert.equal(cat.name,name)
   assert.equal(cat.hp,30)
@@ -350,3 +357,39 @@ for(const [i,[name]] of config.breeds.entries()){
 }
 assert.equal(createGame(config,()=>.05).spawn().grade,'普通')
 console.log('v0.8 稀有边界、品种专长、跨日保底通过')
+
+const intro=createGame(config,()=>0)
+const [alley1,store1,market1]=intro.lands
+assert.equal(intro.rarePercent(),0)
+intro.hero.level=100
+store1.owned=true
+assert.equal(intro.spawn().grade,'普通')
+store1.owned=false
+intro.hero.level=1
+const tutorial=intro.enemies(alley1)
+for(let n=0;n<3;n++){
+  const party=Array.from({length:n+1},()=>({...c(99999,99999),talent:'截击'}))
+  assert.equal(battle(party,tutorial).result,-1)
+}
+for(const talent of Object.keys(config.talents)){
+  const party=Array.from({length:3},()=>({...c(16,5),talent}))
+  assert.equal(battle([...party,intro.hero],tutorial).result,1)
+}
+assert.equal(intro.encounter(alley1)(-1).refreshStreet,false)
+assert.ok(intro.encounter(alley1)(1).refreshStreet)
+assert.equal(intro.encounter(alley1)(1).refreshStreet,false)
+assert.ok(!intro.enemies(alley1).some(x=>x.tutorial))
+assert.equal(intro.rarePercent(),2)
+assert.equal(intro.spawn().grade,'中级')
+intro.hero.level=10
+assert.equal(intro.rarePercent(),4)
+store1.owned=true
+assert.equal(intro.rarePercent(),8)
+market1.owned=true
+assert.equal(intro.rarePercent(),12)
+intro.hero.level=100
+assert.equal(intro.rarePercent(),20)
+const boundary=createGame(config,()=>.02)
+boundary.lands[0].owned=true
+assert.equal(boundary.spawn().grade,'普通')
+console.log('v0.8.1 满编教学、首占刷新、动态概率通过')

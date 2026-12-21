@@ -30,7 +30,11 @@ function simulate(seed,minutes){
         const action=!l.owned?'fight':l.raid?'raid':g.permanent(l)?null:'rank'
         if(action){
           const result=battle([...g.squad,g.hero],g.enemies(l,action)).result
-          g.encounter(l,action)(result,now)
+          const receipt=g.encounter(l,action)(result,now)
+          if(receipt.refreshStreet)for(let j=0;j<5;j++){
+            g.encounter(g.spawn())(1,now)
+            if(g.pending)g.resolve(null,now)
+          }
           if(g.pending)g.resolve(null,now)
           if(!l.owned)break
           marks[i]??=day

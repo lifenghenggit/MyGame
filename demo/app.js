@@ -3,7 +3,7 @@ const g=createGame(config)
 const {hero,cats,squad,lands}=g
 const modal=$('dialog')
 const tabs=['街头','小弟','地盘','成长']
-const saveKey='catstreet-v8'
+const saveKey='catstreet-v81'
 let page=0,pool,refresh
 try{
   const saved=JSON.parse(localStorage.getItem(saveKey))
@@ -42,6 +42,11 @@ function balance(){
   $('#money').textContent='小鱼干 '+g.fish
 }
 function goal(){
+  if(!lands[0].owned){
+    if(cats.length<3)return '街头征服普通猫，集齐 3 只小弟（'+cats.length+'/3）。'
+    if(squad.length<3)return '去「小弟」上阵 3 只，满编才能打赢肥彪。'
+    return '满编！去「地盘」赢下纸箱巷，解锁中级猫。'
+  }
   if(g.records.crowned&&!g.records.solo)return '已加冕！去猫王殿试试「一猫镇全城」。'
   if(Object.keys(config.awaken).some(id=>g.awakening(id).ready))return '「成长」可以觉醒技能了！'
   if(lands.every(l=>l.owned)&&!g.records.crowned)return '挑战初代猫王，或先立威觉醒重爪。'
@@ -51,7 +56,6 @@ function goal(){
   if(lands.every(l=>l.owned))return '主动立威，提升各地盘至 5 级。'
   if(!cats.length) return '点一只猫，单挑收下首位小弟。'
   if(!squad.length && cats.some(g.idle)) return '去「小弟」选一只上阵，让它替你打头阵。'
-  if(!lands.some(l=>l.owned)) return '带两三只小弟去「地盘」挑战纸箱巷，赢下第一块地盘。'
   if(!lands.some(l=>l.worker)) return '去「地盘」派闲置小弟经营，持续赚小鱼干。'
   if(!hero.skills.includes('punch'))return '攒够 32 小鱼干，解锁重爪！'
   return '带队拿下剩余地盘，称霸猫街！'
@@ -77,7 +81,8 @@ function street(){
   return row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
-    row('<small>金色中级 · 每只 5%</small>'+btn('▶ 模拟广告刷新','ad'))+
+    row('<small>'+(lands[0].owned?'下批中级 · 每只 '+g.rarePercent()+'%':'首占纸箱巷解锁中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
+    (lands[0].owned?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
     card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
 function leadership(open=false){
@@ -123,7 +128,7 @@ function territory(){
       const fixed=g.permanent(l)
       const boss=g.enemies(l,l.owned&&!fixed?'rank':'fight').at(-1)
       if(!l.owned)return card('<h2>'+l.name+'</h2><p>'+l.guards.length+' 名守卫 → '+boss.name+' · '+stats(boss)+'</p>'+
-        '<p>'+['先招两三只小弟，阿橘压轴。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
+        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首占免费刷新街头，不保证出中级猫。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
       const raid=l.raid?'<div class="alert"><b>'+l.raid+' 来袭 · '+({黑爪帮:'攻击 +25%',鱼骨帮:'生命 +25%',夜市帮:'多一名打手'}[l.raid])+'</b><p>威望受损，击退得 24 小鱼干，威望回满</p>'+btn('迎战入侵','raid',i,'full cta')+'</div>':''
       return card(row('<h2>'+l.name+'</h2><b>'+(fixed?'永久统治':'立威 '+l.rank+' / 5')+'</b>')+
         '<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
@@ -195,17 +200,18 @@ function fighter(c){return {...c,max:c.hp}}
 let busy=false
 function finish(settle,result,history='',retry=''){
   g.collect(Date.now())
-  const {reward,recruit,notice}=settle(result)
+  const {reward,recruit,notice,refreshStreet}=settle(result)
+  if(refreshStreet)spawnBatch()
   busy=false
   render()
   if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+history)
-  const next=recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
+  const next=refreshStreet?btn("看新街猫","go",0,"cta"):recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
     recruit?btn('调整阵容','go',1,'cta'):retry
   popup('<h2>'+['落败','平局','胜利'][result+1]+' · +'+reward+' 小鱼干</h2>'+
     (notice?'<p>'+notice+'</p>':'')+
     (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit):'')+
     '<p>余额 '+g.fish+' · '+(g.fish<g.price()?'升级还差 '+Number((g.price()-g.fish).toFixed(2)):'可以升级')+'</p>'+
-    (result!==1?'<p>试试提升攻击、调整出场顺序，或换个对手。</p>':'')+
+    (result!==1 && !notice?.includes('以大欺小')?'<p>试试提升攻击、调整出场顺序，或换个对手。</p>':'')+
     row(btn('返回','close')+btn('成长','go',3)+next)+history)
 }
 function duel(i){
@@ -303,9 +309,10 @@ function fight(i,action){
   const {frames,result}=battle([...squad,hero].map(fighter),g.enemies(l,action).map(fighter))
   const title=l.name+({daily:' · 头领挑战',rank:' · 立威',raid:' · 迎战',fight:l.owned?' · 复战':' · 争夺'}[action])
   // 每日次数和奖励在演出前一起保存，刷新不会重抽。
+  const lesson=i===0 && !l.owned && result!==1
   const daily=action==="daily"?settle(result):null
   if(daily)save()
-  playBattle(title,lineup(),{frames,result},daily?()=>daily:settle,result===1||daily?btn("返回地盘","go",2):btn("重试",action,i))
+  playBattle(title,lineup(),{frames,result},daily?()=>daily:settle,lesson?btn("去编队","go",1):result===1||daily?btn("返回地盘","go",2):btn("重试",action,i))
 }
 function playBattle(title,team,{frames,result},settle,after){
   busy=true

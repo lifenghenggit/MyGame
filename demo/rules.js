@@ -16,12 +16,20 @@ function battle(left,right) {
   })))
   const sizes=teams.map(t=>t.length)
   const royal=teams.map(t=>Math.max(0,...t.map(c=>power(c,'king'))))
+  // 教学只改变纸箱巷首战。按开战编队判定，退场不会丢失满编加成。
+  const tutorial=right.some(c=>c.tutorial)
+  const full=sizes[0]===4
   const frames=[]
   for(let tick=1;tick<=60;tick++){
     const pair=teams.map(t=>t[0]), notes=[]
     const hits=pair.map((c,i)=>{
       const first=!c.turn++
       const foe=pair[1-i]
+      if(tutorial && (c.tutorial || foe.tutorial)){
+        if(i===0)notes.push(full?'猫多势众 · 满编压制肥彪':'以大欺小 · 缺少上阵小弟')
+        if(!full)return i===0?0:foe.hp+foe.shield
+        if(i===1)return 0
+      }
       let damage=c.atk
       const note=s=>notes.push(c.name+' · '+s)
       if(first && c.talent==='接棒' && teams[i].length<sizes[i]){
@@ -59,7 +67,7 @@ function battle(left,right) {
         notes.push(foe.name+' · 截击格挡')
         return 0
       }
-      return damage
+      return tutorial && full && foe.tutorial ? Math.max(damage,Math.ceil(foe.max/3)) : damage
     })
     // 双方先结算伤害与复活，再判定击杀和回复。
     pair.forEach((c,i)=>{
@@ -219,9 +227,15 @@ function createGame(cfg, random=Math.random) {
     }
     return {...report,settle}
   }
+  function rarePercent(){
+    if(!lands[0].owned)return 0
+    const r=cfg.rare
+    return Math.min(r.max,r.base+(lands.filter(l=>l.owned).length-1)*r.perLand+
+      Math.floor(hero.level/r.levels)*r.perStep)
+  }
   function spawn(){
     const [name,color]=cfg.breeds[Math.floor(random()*cfg.breeds.length)]
-    const rare=random()<cfg.rare
+    const rare=random()<rarePercent()/100
     const roll=()=>rare?1.1+random()*.3:.65+random()*.35
     const hp=Math.round(hero.hp*roll()),atk=Math.round(hero.atk*roll())
     const cat={name,color,id:++serial,grade:rare?'中级':'普通',hp,atk,talent:rollTalent(!rare)}
@@ -312,7 +326,8 @@ function createGame(cfg, random=Math.random) {
     const health=raid && l.raid==='鱼骨帮'?1.25:1
     const guards=raid && l.raid==='夜市帮'?[...l.guards,l.guards[0]]:l.guards
     return [...guards,l.boss].map((c,i)=>({
-      ...c,name:action==='raid'?(i===guards.length?l.raid:'打手'):c.name,
+      ...c,tutorial:l===lands[0] && !l.owned && action==='fight' && c===l.boss,
+      name:action==='raid'?(i===guards.length?l.raid:'打手'):c.name,
       hp:Math.ceil(c.hp*power*health),atk:Math.ceil(c.atk*power*attack)
     }))
   }
@@ -383,6 +398,7 @@ function createGame(cfg, random=Math.random) {
       if(!win && reward) records.lossAt=now+economy.cooldown
       if(win && land && target.owned && action==='fight' && reward)target.replayAt=now+economy.cooldown
       state.fish=Math.round(100*(state.fish+reward))/100
+      const refreshStreet=win && target===lands[0] && !target.owned && action==='fight'
       let recruit,notice=reward?'':win?'复战奖励冷却中，可继续练习。':'保底冷却中，30 秒内仅发一次。'
       if(action==='daily'){
         notice='今日挑战已用完，明天可再挑战。'
@@ -418,7 +434,9 @@ function createGame(cfg, random=Math.random) {
         if(count(recruit.name)>=cfg.cap || cats.length>=authority().limit)state.pending=recruit
         else {cats.push(recruit);mentor()}
       }
-      return {reward,recruit,notice}
+      if(!win && target===lands[0] && !target.owned)notice='以大欺小 · 上阵不足 3 只，肥彪压制了队伍。'
+      if(refreshStreet)notice='猫多势众！中级猫已解锁，街头已免费刷新一批。'
+      return {reward,recruit,notice,refreshStreet}
     }
   }
   function snapshot(){
@@ -440,7 +458,7 @@ function createGame(cfg, random=Math.random) {
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
     collect(now)
   }
-  return Object.assign(state,{authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){
