@@ -40,6 +40,9 @@ function popup(html){
   modal.scrollTop=0
 }
 function balance(){
+  const button=$('#offline')
+  button.disabled=!g.bank
+  button.textContent=g.bank?'领取离线收益 · '+offlineTotal()/100+' 小鱼干':'暂无离线收益'
   $('#money').textContent='小鱼干 '+g.fish
 }
 function goal(){
@@ -182,16 +185,22 @@ function growth(){
         (ready?btn(action,'unlock',id,'full cta'):'')+awakeningBox(id))
     }).join('')
 }
-function welcome(){
-  if(!g.bank || busy || modal.open || g.pending || hiddenAt!==null)return
+function offlineTotal(){
+  return Math.round(Object.values(g.bank.items).reduce((a,b)=>a+b,0))
+}
+let returnNotice=!!g.bank
+function showOffline(){
+  if(!g.bank || busy || g.pending || hiddenAt!==null)return
+  if(modal.open && !modal.querySelector('[data-cmd=claim]'))return
+  returnNotice=false
   const entries=Object.entries(g.bank.items)
-  const total=Math.round(entries.reduce((n,[,v])=>n+v,0))
+  const total=offlineTotal()
   const raids=lands.filter(l=>l.raid).map(l=>l.name)
   const minutes=Math.floor(g.bank.duration/60000)
-  popup('<h2>老大，回来啦！</h2><p>离线计收益 '+(minutes?minutes+' 分钟':'不足 1 分钟')+' · 驻守收入 50% · 最多 8 小时</p>'+
+  popup('<h2>离线收益</h2><p>离线计收益 '+(minutes?minutes+' 分钟':'不足 1 分钟')+' · 驻守收入 50% · 最多 8 小时</p>'+
     entries.map(([name,value])=>row('<b>'+name+'</b> +'+value/100+' 小鱼干')).join('')+
     (raids.length?'<p>等待迎战 · '+raids.join('、')+'</p>':'')+
-    btn('领取 '+total/100,'claim','','full dark')+btn('模拟广告双倍领取 '+total*2/100,'double','','full cta'))
+    btn('领取 '+total/100,'claim','','full dark')+btn('模拟广告双倍领取 '+total*2/100,'double','','full cta')+btn('稍后领取','close','','full'))
 }
 function ad(double=false){
   busy=true
@@ -202,7 +211,7 @@ function ad(double=false){
     busy=false
     modal.close()
     render()
-    welcome()
+    if(double && g.bank)showOffline()
   }
   const timer=setInterval(()=>{
     const ms=performance.now()-start
@@ -377,7 +386,7 @@ function playBattle(title,team,{frames,result},settle,after){
   $('#skip').onclick=end
   step()
 }
-modal.oncancel=e=>{if(busy||g.pending||modal.querySelector('[data-cmd=claim]'))e.preventDefault()}
+modal.oncancel=e=>{if(busy||g.pending)e.preventDefault()}
 $('#reset').onclick=()=>{if(confirm('清空当前进度，重新开始？')){try{localStorage.removeItem(saveKey)}catch{}location.reload()}}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-cmd]')
@@ -397,6 +406,7 @@ document.addEventListener('click',e=>{
       }
       break
     case 'go': return render(i)
+    case 'offline':return showOffline()
     case 'claim':g.claim();break
     case 'double':return ad(true)
     case 'ad': return ad()
@@ -463,15 +473,16 @@ function resume(){
   if(hiddenAt===null)return
   g.offline(hiddenAt,Date.now())
   hiddenAt=null
+  returnNotice=!!g.bank
   render()
-  welcome()
+  if(returnNotice)showOffline()
 }
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume())
 window.addEventListener('pagehide',pause)
 window.addEventListener('pageshow',resume)
 setInterval(()=>{
   if(hiddenAt!==null)return
-  welcome()
+  if(returnNotice)showOffline()
   const before=g.fish, now=Date.now()
   if(page===2)document.querySelectorAll('main [data-cmd="fight"]').forEach(b=>{
     const l=lands[Number(b.dataset.arg)]
@@ -497,4 +508,4 @@ setInterval(()=>{
 },500)
 render()
 if(g.pending)decide()
-else welcome()
+else if(returnNotice)showOffline()
