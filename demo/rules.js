@@ -182,8 +182,44 @@ function battle(left,right) {
   }
   return {frames,result:Number(!!teams[0].length)-Number(!!teams[1].length)}
 }
-function hit(delay,limit) {
-  return delay >= 0 && delay <= limit
+// 出口不可直接封堵。预览、移动和最短解使用相同的寻路顺序。
+function escapePath(board){
+  const {size,cat,walls,exits}=board
+  const seen=new Set([...walls,cat]),queue=[[cat]]
+  for(const path of queue){
+    const i=path.at(-1)
+    if(exits.includes(i))return path
+    for(const j of [i-size,i+size,i-1,i+1]){
+      if(j<0||j>=size*size||seen.has(j)||Math.abs(j%size-i%size)>1)continue
+      seen.add(j)
+      queue.push([...path,j])
+    }
+  }
+  return []
+}
+function blockStep(board,i){
+  if(!Number.isInteger(i)||i<0||i>=board.size**2||i===board.cat||board.walls.includes(i)||board.exits.includes(i))return null
+  const next={...board,walls:[...board.walls,i]}
+  const path=escapePath(next)
+  if(!path.length)return {...next,won:true}
+  return {...next,cat:path[1],lost:path.length===2}
+}
+function trapSolution(board,max){
+  let states=[{board,steps:[]}]
+  for(let depth=1;depth<=max;depth++){
+    const layer=[]
+    for(const state of states){
+      for(let i=0;i<board.size**2;i++){
+        const next=blockStep(state.board,i)
+        if(!next||next.lost)continue
+        const steps=[...state.steps,i]
+        if(next.won)return steps
+        if(depth<max)layer.push({board:next,steps})
+      }
+    }
+    states=layer
+  }
+  return null
 }
 
 function createGame(cfg, random=Math.random) {
@@ -535,6 +571,180 @@ function createGame(cfg, random=Math.random) {
     return batch
   }
   function spawn(){return streetCat()}
+  function prestige(){
+    const normal=(totals.street||0)-(totals.medium||0)
+    const owned=lands.filter(l=>l.owned).length
+    const level=records.crowned?6:owned===9?5:owned>=6?4:owned>=3?3:normal>=30?2:normal>=10?1:0
+    return {level,normal,owned}
+  }
+  function captureInfo(cat,region=0){
+    const {level,normal}=prestige(),rare=cat.grade==='中级'
+    const cap=cfg.capture.caps[region]
+    const scale=rare?1.25:1
+    const atk=hero.atk/Math.min(cat.atk,cap[0]*scale)
+    const hp=hero.hp/Math.min(cat.hp,cap[1]*scale)
+    const ratio=(atk+hp)/2
+    const crush=ratio>=2
+    const direct=rare?level===6||level>=5&&crush:level>=4||level>=3&&crush
+    const punch=hero.equipped.includes('punch')?skillLevel(hero,'punch'):0
+    const awake=!!(punch&&hero.awake?.punch)
+    const base=rare?cfg.economy.medium:cfg.economy.street
+    const perfect=base+Math.round(base/2*(1+(awake?1:punch*.25)))
+    const easier=Math.min(2,Number(atk>=1.5)+Number(crush)+Number(!rare&&level>=2))
+    const saves=Number(hp>=1.8)+Number(!rare&&level>=1)+Number(awake)
+    return {level,normal,rare,crush,direct,base,perfect,punch,awake,easier,saves,
+      duration:1+punch*.1+Math.min(.2,Math.floor((hero.level-1)/10)*.05)}
+  }
+  function pickMode(info){
+    const last=records.recentModes||[]
+    if(!info.rare&&!records.firstNormal&&!totals.street&&!last.length)return 'hide'
+    const weights=cfg.capture.weights[+info.rare]
+    const list=cfg.capture.modes.filter(m=>last.length!==2||last[0]!==m||last[1]!==m)
+    let roll=random()*list.reduce((n,m)=>n+weights[m],0)
+    return list.find(m=>(roll-=weights[m])<0)||list.at(-1)
+  }
+  function newRound(d){
+    const {rare,easier,punch}=d.info
+    const sample=(n,k)=>{
+      const list=Array.from({length:n},(_,i)=>i)
+      return Array.from({length:k},()=>list.splice(draw(0,list.length-1),1)[0])
+    }
+    const ms=n=>Math.round(n*d.info.duration)
+    const base={readyAt:null,limit:0,delay:0}
+    switch(d.mode){
+      case 'guess':{
+        const cycle=sample(3,rare&&!easier?3:2)
+        const sequence=[...cycle,...cycle.slice(0,2)]
+        return {...base,sequence,answer:(cycle[sequence.length%cycle.length]+2)%3,limit:ms(8000)}
+      }
+      case 'hide':{
+        const size=rare?4:3
+        return {...base,size,targets:sample(size*size,Math.max(2,(rare?5:3)-easier)),picked:[],delay:ms(3000),limit:ms(rare?6000:5000)}
+      }
+      case 'memory':{
+        const sequence=Array.from({length:Math.max(2,(rare?5:3)-easier)},()=>draw(0,3))
+        const beat=ms(rare?450:500)
+        return {...base,sequence,beat,delay:sequence.length*beat+300,count:0,limit:ms(rare?7000:5000)}
+      }
+      case 'trap':{
+        const boards=cfg.capture.boards[+rare],source=boards[draw(0,boards.length-1)]
+        const size=source.size,spin=draw(0,3),flip=draw(0,1)
+        function transform(i){
+          let x=i%size,y=Math.floor(i/size)
+          if(flip)x=size-1-x
+          for(let j=0;j<spin;j++)[x,y]=[size-1-y,x]
+          return y*size+x
+        }
+        const board={size,cat:transform(source.cat),walls:source.walls.map(transform),exits:source.exits.map(transform)}
+        const solution=trapSolution(board,size-2)
+        if(!solution)return {...base,board:source,optimal:trapSolution(source,size-2).length,used:0,budget:size-1+easier+Number(punch>0)}
+        return {...base,board,optimal:solution.length,used:0,budget:size-1+easier+Number(punch>0)}
+      }
+      case 'lure':{
+        const delay=draw(1000,rare?3000:2500)
+        const fakes=rare?draw(1,3):draw(0,1)
+        return {...base,delay,fakes,limit:ms(rare?700:1000),pull:ms(2000),count:0,need:Math.max(3,(rare?8:5)-easier*2)}
+      }
+    }
+  }
+  function startCapture(pool,index,region,direct=false){
+    const cat=pool[index]
+    if(!cat||state.pending||records.capture)return null
+    const info=captureInfo(cat,region)
+    if(direct&&!info.direct)return null
+    const d={index,region,id:cat.id,info,mode:direct?'direct':pickMode(info),misses:0}
+    if(!direct){
+      records.recentModes=[...(records.recentModes||[]),d.mode].slice(-2)
+      if(!info.rare)records.firstNormal=true
+      d.round=newRound(d)
+    }
+    records.capture=d
+    return d
+  }
+  function captureFrame(now){
+    const d=records.capture,r=d.round
+    const elapsed=now-r.readyAt
+    const time=elapsed-r.delay
+    const left=r.limit?Math.max(0,r.limit-time):Infinity
+    const step=d.mode==='memory'?Math.floor((elapsed-300)/r.beat):-1
+    const flash=step>=0&&time<0&&(elapsed-300)%r.beat<r.beat*.8?r.sequence[step]:-1
+    const fake=d.mode==='lure'&&time<0&&Array.from({length:r.fakes},(_,j)=>Math.abs(elapsed-r.delay*(j+1)/(r.fakes+1))<105).some(Boolean)
+    return {elapsed,time,left,flash,fake}
+  }
+  function captureMove(pool,choice,now=Date.now()){
+    const d=records.capture
+    if(!d||state.pending||pool[d.index]?.id!==d.id)return null
+    const {info,mode,round:r}=d,cat=pool[d.index]
+    function end(win,perfect,reason){
+      perfect=win&&perfect&&!d.misses
+      delete records.capture
+      const before=prestige().level
+      const receipt=encounter(cat,perfect?'perfect':'fight')(win?1:-1,now)
+      const replace=!win&&info.rare&&firstMediumDue()
+      pool[d.index]=replace?streetCat(true,d.region):null
+      const level=prestige().level
+      receipt.notice=win?((mode==='direct'?'主动臣服 · ':'')+(perfect?'完美收服！额外 +'+(receipt.reward-info.base)+' 小鱼干':'收服成功')+
+        (level>before?' · 威慑提升至 '+cfg.capture.titles[level]:'')):
+        reason+'，'+cat.name+' 逃走了。'+(replace?'新的中级猫已补位。':'下次刷新补位。')+(receipt.reward?'':'失败奖励冷却中。')
+      return {receipt,win,perfect}
+    }
+    if(mode==='direct')return end(true,info.level===6)
+    if(choice==='quit')return end(false,false,'放弃挑战')
+    if(r.readyAt===null){
+      if(choice!=='ready')return null
+      r.readyAt=now
+      return {more:true}
+    }
+    function miss(reason){
+      if(d.misses++<info.saves){
+        d.feedback=reason+'，获得补救机会'
+        d.round=newRound(d)
+        return {more:true}
+      }
+      return end(false,false,reason)
+    }
+    const f=captureFrame(now)
+    if(!f.left)return miss('时间到')
+    if(!Number.isInteger(choice)||choice<0)return null
+    if(f.time<0)return mode==='lure'?miss('收杆太早'):null
+    if(mode==='guess'){
+      if(choice>2)return null
+      if(choice!==r.answer)return miss('应出「'+cfg.capture.moves[r.answer]+'」')
+      return end(true,f.time<=2000)
+    }
+    if(mode==='hide'){
+      if(choice>=r.size**2||r.picked.includes(choice))return null
+      r.picked.push(choice)
+      if(!r.targets.includes(choice)){
+        if(r.wrong)return miss('两次找错位置')
+        r.wrong=true
+      }
+      if(r.targets.every(n=>r.picked.includes(n)))return end(true,!r.wrong&&f.time<=r.limit/2)
+    }
+    if(mode==='memory'){
+      if(choice>3)return null
+      if(choice!==r.sequence[r.count])return miss('顺序有误')
+      if(++r.count===r.sequence.length)return end(true,f.time<=r.limit/2)
+    }
+    if(mode==='trap'){
+      const next=blockStep(r.board,choice)
+      if(!next)return null
+      r.board=next
+      r.used++
+      if(next.won)return end(true,r.used===r.optimal)
+      if(next.lost||r.used>=r.budget)return miss(next.lost?'小弟跑到了出口':'障碍物用完了')
+    }
+    if(mode==='lure'){
+      if(!r.count){
+        r.quick=f.time<=350
+        r.readyAt=now
+        r.delay=0
+        r.limit=r.pull
+      }
+      if(++r.count===r.need)return end(true,r.quick&&f.time<r.pull)
+    }
+    return {more:true}
+  }
   function streetCat(guaranteed,region=0){
     const breeds=region?cfg.visitors[region-1]:cfg.breeds
     const [name,color]=breeds[Math.floor(random()*breeds.length)]
@@ -723,7 +933,10 @@ function createGame(cfg, random=Math.random) {
   function payout(target,action,now){
     const i=lands.indexOf(target)
     if(action==='daily')return 0
-    if(i<0)return economy.street
+    if(i<0){
+      const info=captureInfo(target)
+      return action==='perfect'?info.perfect:info.base
+    }
     if(!target.owned)return economy.first[i]
     if(action==='rank')return permanent(target)?0:economy.rank[i]
     if(action==='raid')return target.raid?economy.raid:0
@@ -858,16 +1071,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
-function strike(me,foe,delay,limit){
-  const ok=hit(delay,limit)
-  const victim=ok?foe:me
-  const punch=ok && !me.hitOnce && (me.equipped??me.skills)?.includes('punch')
-  if(ok) me.hitOnce=true
-  const damage=ok?percent(me.atk,punch?power(me,'punch'):100):foe.atk
-  victim.hp=Math.max(0,victim.hp-damage)
-  return {ok,damage,punch,result:!me.hp?-1:!foe.hp?1:0}
-}
-if(typeof module!=='undefined') module.exports={battle,hit,createGame,strike}
+if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}

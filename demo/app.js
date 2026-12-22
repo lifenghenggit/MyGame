@@ -23,7 +23,8 @@ function spawnBatch(batch){
   pool=batch??g.streetBatch(region)
   refresh=Date.now()+config.refreshMs
 }
-if(!pool || Date.now()>=refresh) spawnBatch()
+if(g.records.capture&&pool?.[g.records.capture.index]?.id!==g.records.capture.id)delete g.records.capture
+if(!pool || (!g.records.capture&&Date.now()>=refresh)) spawnBatch()
 else g.restoreStreet(pool,region)
 const face=c=>'<span aria-hidden="true" class="cat" style="--fur:'+(c.color||'#baa693')+'">ˋᴥˊ</span>'
 const label=c=>c.name+(c.id?' #'+c.id:'')
@@ -381,16 +382,16 @@ function showTraits(received=0){
     btn('返回',g.pending?'pendingTag':'close',pendingTag,'full dark'))
 }
 function street(){
-  const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
-    btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
+  const spots=pool.map((c,i)=>!c?'<div class="walk"><small>空位 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
+    btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+(g.captureInfo(c,region).direct?'👑 ':'')+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
   return regionBar()+row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39'+prizeLabel('album'),'album')+traitButton())+'<div id="events">'+eventStrip()+'</div>'+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>'+(g.firstMediumDue()?'首只中级猫保底中':g.batchesLeft(region)!==null?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首次占地必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
-    '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，单挑失败可重试。':g.batchesLeft(region)===null?'打赢任意地盘头领，街头就会出现金色中级猫。':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
+    '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，失败立即换一只。':g.batchesLeft(region)===null?'打赢任意地盘头领，街头就会出现金色中级猫。':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
     (!g.firstMediumDue()&&g.batchesLeft(region)!==null?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
-    card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
+    prestigePanel()+card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
 function leadership(open=false){
   const {title,limit,goals}=g.authority()
@@ -521,9 +522,9 @@ function wearButton(id){
 let filter='全部'
 function growth(){
   const gain=g.gains()
-  return growthLinks()+card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
+  return growthLinks()+prestigePanel()+card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
     btn('升级 · '+g.price()+' 小鱼干　血 +'+gain.hp+' / 攻 +'+gain.atk,'train','','full cta',g.fish<g.price()))+
-    loadout()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
+    loadout()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。收服时装备重爪，时限 +10/20/30%，围堵多 1 堵墙，完美奖金 +25/50/75%。觉醒多一次补救，奖金翻倍。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
     row(['全部','已学','可提升'].map(x=>btn(x,'filter',x,filter===x?'dark':'')).join(''))+
     (config.skills.map(skill=>{
       const {id,name,level,max,current,next,conditions,ready,cost}=g.tier(skill)
@@ -577,20 +578,35 @@ function ad(double=false){
   },100)
   $('#cancelAd').onclick=stop
 }
+function prestigePanel(){
+  const {level,normal,owned}=g.prestige()
+  const steps=['收服 10 只普通猫 · 普通猫多一次补救','收服 30 只普通猫 · 降低普通猫难度','统一老街区 · 压制普通猫可直接收服','统一繁华区 · 普通猫全部臣服','统一全城 · 压制中级猫可直接收服','击败初代猫王 · 全部臣服，直接拿完美奖励']
+  return '<details><summary>猫王威慑 · '+config.capture.titles[level]+'　'+level+'/6</summary>'+
+    '<p>累计收服普通猫 '+normal+' 只 · 地盘 '+owned+'/9</p>'+
+    steps.map((text,j)=>'<p>'+(level>j?'✓ ':'○ ')+config.capture.titles[j+1]+' · '+text+'</p>').join('')+
+    '<small>达成高阶段自动包含前面特权。攻击降低操作难度，生命增加容错，等级延长时限。对手挑战难度按区域封顶，实力达到两倍可压制。</small></details>'
+}
 function showMeet(i){
-  const c=pool[i]
-  popup('<h2>'+face(c)+' '+c.name+' · '+c.grade+'</h2><p>'+stats(c)+'</p><p>阿橘 · '+stats(hero)+'</p>'+
-    skillInfo(c)+'<p>随机抽取一种单挑玩法。命中按攻击力扣血，失误被反击。持有同品种 '+g.count(c.name)+'/3，满员仍可征服后替换。</p><p>赢得 8 小鱼干并收服，落败或平局保底 2 条，每 30 秒一次。</p>'+
-    row(btn('返回','close')+btn('开始单挑','duel',i,'cta')))
+  const c=pool[i],x=g.captureInfo(c,region)
+  popup('<h2>'+face(c)+' '+c.name+' · '+c.grade+'</h2><p>'+stats(c)+'</p>'+skillInfo(c)+
+    '<p>持有同品种 '+g.count(c.name)+'/3 · 满员可替换</p>'+
+    '<div class="preview">收服 +'+x.base+' · 完美 +'+x.perfect+' 小鱼干<br>补救 '+x.saves+' 次'+(x.easier?' · 难度降低':'')+(x.punch?' · 重爪 Lv.'+x.punch:'')+'</div>'+
+    '<p>一局定胜负，失败会逃走。'+(x.rare&&g.firstMediumDue()?'首只中级猫保底中，逃走立即补位。':'空位等下批刷新。')+'</p>'+
+    (x.direct?'<div class="royal">👑 '+config.capture.titles[x.level]+' · 老大，我跟你混！</div>'+btn('直接收服 +'+(x.level===6?x.perfect:x.base),'direct',i,'full cta'):'')+
+    row(btn('返回','close')+btn(x.direct?'亲自挑战':'开始单挑','duel',i,x.direct?'dark':'cta')))
 }
 function bars(pair){
   $('#arena').innerHTML=pair.map(c=>'<div>'+face(c)+'<br><b>'+label(c)+'</b><progress max="'+c.max+'" value="'+c.hp+'"></progress>'+c.hp+' / '+c.max+(c.shield?' · 盾 '+c.shield:'')+'</div>').join('')
 }
-function fighter(c){return {...c,max:c.hp}}
 let busy=false
 function finish(settle,result,history='',retry='',report=''){
   g.collect(Date.now())
-  const {reward,recruit,notice,refreshStreet,firstBatch}=settle(result)
+  const oldLevel=g.prestige().level
+  const receipt=settle(result)
+  const {reward,recruit,refreshStreet,firstBatch}=receipt
+  const level=g.prestige().level
+  const notice=(receipt.notice||'')+(level>oldLevel?' · 解锁猫王威慑「'+config.capture.titles[level]+'」'+
+    (level===6?'，全城街猫直接臣服并获得完美奖励！':'，到成长页查看特权。'):'')
   if(firstBatch)spawnBatch(firstBatch)
   busy=false
   render()
@@ -604,81 +620,153 @@ function finish(settle,result,history='',retry='',report=''){
     report+(result!==1 && !report && !notice?.includes('以大欺小')?'<p>试试升级阿橘、调整出场顺序，或换个对手。</p>':'')+
     row(btn('返回','close')+btn('成长','go',3)+next)+history)
 }
-function duel(i){
-  const target=pool[i], settle=g.encounter(target)
-  const me=fighter(hero), foe=fighter(target)
-  const mode=Math.floor(Math.random()*config.modes.length)
-  const speed=target.grade==='中级'?.85:1
-  const moves=['出爪','扑咬','闪避']
-  const tips=['等按钮变黄再点，抢按或超时会被反击。','指针进入绿色区时点击，限时 4 秒。','2 秒内连点 6 次，抢到鱼干即可攻击。','出爪克扑咬，扑咬克闪避，闪避克出爪。先看对方，再点克制它的招式。']
-  if(speed<1)tips.splice(0,4,'变黄后 0.72 秒内出爪。','3.4 秒内在绿色区出拳。','1.7 秒内连点 6 次。','出爪克扑咬，扑咬克闪避，闪避克出爪。')
+function duel(i,direct=false){
+  const d=g.startCapture(pool,i,region,direct)
+  if(!d)return
+  if(direct){
+    const result=g.captureMove(pool,'direct')
+    return finish(()=>result.receipt,1)
+  }
+  save()
+  showCapture()
+}
+let noteAudio
+function playNote(index){
+  if(!noteAudio||noteAudio.state!=='running'||document.hidden)return
+  const osc=noteAudio.createOscillator(),gain=noteAudio.createGain(),t=noteAudio.currentTime
+  osc.frequency.value=[392,494,587,784][index]
+  gain.gain.setValueAtTime(.045,t)
+  gain.gain.exponentialRampToValueAtTime(.0001,t+.14)
+  osc.connect(gain).connect(noteAudio.destination)
+  osc.start(t)
+  osc.stop(t+.15)
+}
+function showCapture(){
+  const d=g.records.capture,{mode,info,round:r}=d
+  const moves=config.capture.moves,cat=pool[d.index]
+  const sec=(n=0)=>Number((n/1000).toFixed(2))+' 秒'
+  const goal={
+    guess:'按循环规律预测下一招，再选克制它的招式。出爪克扑咬，扑咬克闪避，闪避克出爪。',
+    hide:'先记住小弟的位置，藏好后找出全部 '+(r.targets?.length||0)+' 只。允许点错 1 格。',
+    memory:'按亮起顺序点击猫爪，共 '+(r.sequence?.length||0)+' 次。同一格可能连续亮起。',
+    trap:'点空格放墙，封住通往所有出口的路。每放一堵墙，小弟沿最短路走一格，不能直接堵出口。',
+    lure:'试探时别点！等咬住再收杆，首次点击也算，随后在 '+sec(r.pull)+' 内点满 '+r.need+' 次。'
+  }[mode]
+  const perfect={guess:'2 秒内答对',hide:'零误点且用时不超过一半',memory:'用时不超过一半',
+    trap:r.optimal+' 步围住',lure:'0.35 秒内收杆并提前拉满'}[mode]
   busy=true
-  popup('<h2>'+config.modes[mode]+'</h2><div id="arena" class="row"></div><p>'+tips[mode]+'</p><b id="msg">准备好再开始</b><div id="play"><button class="full cta">准备好了</button></div>')
-  bars([me,foe])
-  const play=$('#play')
-  play.firstChild.onclick=round
-  function round(){
-    let timer,frame,done=false,clicks=0
-    const start=performance.now()
-    const elapsed=()=>(performance.now()-start)/speed
-    const say=text=>$('#msg').textContent=text
-    function resolve(ok){
-      if(done)return
-      done=true
-      clearTimeout(timer)
-      cancelAnimationFrame(frame)
-      const {damage,result,punch}=strike(me,foe,ok?0:-1,config.windowMs)
-      bars([me,foe])
-      say((punch?'重爪！对方':ok?'命中！对方':'被反击！阿橘')+' −'+damage+' 血')
-      play.innerHTML='<button id="tap" class="full" disabled>'+(ok?'命中':'失手')+'</button>'
-      setTimeout(()=>{
-        if(!result)return round()
-        if(result===1)pool[i]=null
-        finish(settle,result,'',result===1?'':btn('再来','duel',i,'cta'))
-      },550)
+  popup('<h2>'+config.capture.names[mode]+' · '+cat.name+'</h2><p>'+goal+'</p>'+
+    '<div id="challenge"></div><small id="bonusLine"></small><button id="giveUp" class="full">放弃 · 小弟会逃走</button>')
+  const area=$('#challenge')
+  $('#bonusLine').textContent='收服 +'+info.base+' 条'+(d.misses?' · 补救中，不计完美':' · '+perfect+'，完美共 '+info.perfect+' 条')
+  function input(choice){
+    if(g.records.capture?.round!==r||!area.isConnected)return
+    const out=g.captureMove(pool,choice)
+    if(!out)return
+    if(out.receipt)return finish(()=>out.receipt,out.win?1:-1,'','',out.win?'':'<small>'+(mode==='trap'?'先观察出口旁边的格子。':'装备重爪可以延长操作时间。')+'</small>')
+    save()
+    if(d.round!==r||choice==='ready')return showCapture()
+    if(mode==='memory'){
+      playNote(choice)
+      const tile=area.querySelectorAll('.tiles button')[choice]
+      tile.animate?.([{background:'#ffcd55'},{background:'#fffdf6'}],160)
     }
-    play.innerHTML='<button id="tap" class="full">等待…</button>'
-    const tap=$('#tap')
-    if(mode===0){
-      say('等待黄色信号')
-      let signal=null
-      timer=setTimeout(()=>{
-        tap.textContent='出爪！'
-        tap.classList.add('cta')
-        signal=elapsed()
-        timer=setTimeout(()=>resolve(false),config.windowMs*speed+1)
-      },700+Math.random()*900)
-      tap.onclick=()=>resolve(signal!==null && hit(elapsed()-signal,config.windowMs))
-    }else if(mode===1){
-      say('在绿色区域出拳')
-      play.insertAdjacentHTML('afterbegin','<div class="track"><div id="needle"></div></div>')
-      tap.textContent='出拳'
-      const needle=$('#needle')
-      let pos=0
-      function draw(){
-        pos=1-Math.abs(elapsed()%1800/900-1)
-        needle.style.left=pos*99+'%'
-        frame=requestAnimationFrame(draw)
+    paint()
+  }
+  $('#giveUp').onclick=()=>{if(confirm('放弃会算作失败，确定让它逃走？'))input('quit')}
+  if(r.readyAt===null){
+    const time=mode==='trap'?r.budget+' 堵墙 · 不限时':mode==='lure'?'咬住后 '+sec(r.limit)+' 内收杆':
+      (r.delay?'观察 '+sec(r.delay)+' · ':'')+'操作 '+sec(r.limit)
+    area.innerHTML=(d.feedback?'<p class="warn">'+d.feedback+'</p>':'')+
+      '<b>'+time+'</b><p>剩余补救 '+(info.saves-d.misses)+' 次</p><button class="full cta">准备好了</button>'
+    area.querySelector('button').onclick=()=>{
+      if(mode==='memory'&&window.AudioContext){
+        try{noteAudio??=new AudioContext();noteAudio.resume().catch(()=>{})}catch{}
       }
-      draw()
-      tap.onclick=()=>resolve(elapsed()<=4000 && pos>=.35 && pos<=.65)
-      timer=setTimeout(()=>resolve(false),4000*speed)
-    }else if(mode===2){
-      say('快点！'+2*speed+' 秒内抢回鱼干')
-      tap.textContent='拉！ 0 / 6'
-      tap.onclick=()=>{
-        tap.textContent='拉！ '+(++clicks)+' / 6'
-        if(clicks>=6) resolve(elapsed()<=2000)
-      }
-      timer=setTimeout(()=>resolve(false),2000*speed)
-    }else{
-      const opponent=Math.floor(Math.random()*3)
-      say('对方用「'+moves[opponent]+'」 · '+3*speed+' 秒内反击')
-      play.innerHTML=row(moves.map(m=>'<button>'+m+'</button>').join(''))
-      play.querySelectorAll('button').forEach((b,j)=>b.onclick=()=>resolve(elapsed()<=3000 && (j+1)%3===opponent))
-      timer=setTimeout(()=>resolve(false),3000*speed)
+      input('ready')
+    }
+    return
+  }
+  area.innerHTML='<b id="cue"></b><progress id="clock"></progress><div id="puzzle"></div>'
+  const cue=$('#cue'),clock=$('#clock'),board=$('#puzzle')
+  const grid=(n,count)=>{board.className='tiles';board.style.gridTemplateColumns='repeat('+n+',1fr)'
+    return Array.from({length:count},(_,j)=>{
+      const el=document.createElement('button')
+      el.onclick=()=>input(j)
+      board.append(el)
+      return el
+    })
+  }
+  let draw
+  if(mode==='guess'){
+    const tiles=grid(3,3)
+    tiles.forEach((el,j)=>el.textContent=moves[j])
+    draw=()=>{cue.textContent=r.sequence.map(i=>moves[i]).join(' → ')+' → ？'}
+  }else if(mode==='hide'){
+    const tiles=grid(r.size,r.size**2)
+    draw=f=>{
+      const n=r.picked.filter(j=>r.targets.includes(j)).length
+      cue.textContent=f.time<0?'记住它们的位置':'找到 '+n+' / '+r.targets.length+(r.wrong?' · 再错就失败':' · 可以错 1 次')
+      tiles.forEach((el,j)=>{
+        const picked=r.picked.includes(j),visible=f.time<0||picked
+        el.disabled=f.time<0||picked
+        el.textContent=visible?(r.targets.includes(j)?'🐱':picked?'×':'·'):'📦'
+        el.className=picked?'picked':''
+      })
+    }
+  }else if(mode==='memory'){
+    const tiles=grid(2,4)
+    tiles.forEach((el,j)=>{el.textContent='🐾';el.setAttribute('aria-label',['左上','右上','左下','右下'][j])})
+    let lastNote=-1
+    draw=f=>{
+      if(lastNote!==f.flash&&f.flash>=0)playNote(f.flash)
+      lastNote=f.flash
+      cue.textContent=f.time<0?'记住顺序 · '+Math.max(0,1+Math.floor((f.elapsed-300)/r.beat))+' / '+r.sequence.length:'轮到你了 · '+r.count+' / '+r.sequence.length
+      tiles.forEach((el,j)=>{el.disabled=f.time<0;el.classList.toggle('litTile',f.flash===j)})
+    }
+  }else if(mode==='trap'){
+    const tiles=grid(r.board.size,r.board.size**2)
+    clock.hidden=true
+    draw=()=>{
+      const b=r.board,next=(!info.rare||info.easier)?escapePath(b)[1]:-1
+      cue.textContent='剩余 '+(r.budget-r.used)+' 堵墙 · 旗为出口'+(next>=0?' · 爪印为预计下一步':'')
+      tiles.forEach((el,j)=>{
+        const wall=b.walls.includes(j),exit=b.exits.includes(j)
+        el.disabled=wall||exit||j===b.cat
+        el.className=wall?'wall':exit?'exit':''
+        el.textContent=wall?'🧱':exit?'🚩':b.cat===j?'🐱':j===next?'🐾':'＋'
+      })
+    }
+  }else{
+    board.innerHTML='<div class="wand"><span>🐱</span><i>🧶</i></div><button class="full">收杆</button>'
+    const tap=board.querySelector('button')
+    tap.onclick=()=>input(0)
+    draw=f=>{
+      const bite=f.time>=0
+      cue.textContent=r.count?'用力拉！ '+r.count+' / '+r.need:bite?'咬住了！快收杆！':f.fake?'试探…别动':'等小弟咬球'
+      board.firstChild.className='wand '+(bite?'bite':f.fake?'feint':'')
+      tap.className=bite?'full cta':'full'
+      tap.textContent=r.count?'拉！ '+r.count+' / '+r.need:bite?'快收杆！':'收杆'
     }
   }
+  let last=''
+  function paint(){
+    if(!area.isConnected||g.records.capture?.round!==r)return
+    const f=g.captureFrame(Date.now())
+    if(!f.left)return input(null)
+    if(r.limit){
+      clock.max=f.time<0?r.delay:r.limit
+      clock.value=f.time<0?-f.time:f.left
+      clock.style.visibility=mode==='lure'&&f.time<0?'hidden':'visible'
+    }
+    const key=[f.time<0,f.flash,f.fake,r.picked?.length,r.used,r.count].join('/')
+    if(key!==last){last=key;draw(f)}
+  }
+  function loop(){
+    paint()
+    if(area.isConnected&&r.limit)requestAnimationFrame(loop)
+  }
+  loop()
 }
 function throne(){
   const {crowned,solo,best}=g.records
@@ -810,6 +898,7 @@ document.addEventListener('click',e=>{
       break
     case 'meet': return showMeet(i)
     case 'duel': return duel(i)
+    case 'direct': return duel(i,true)
     case 'autoTeam':g.formTeam();rosterTag='全部';break
     case 'rosterTag':rosterTag=arg;break
     case 'pendingTag':return decide(pendingSummary,arg)
@@ -913,5 +1002,6 @@ setInterval(()=>{
 },500)
 g.tickEvents(Date.now())
 render()
-if(g.pending)decide()
+if(g.records.capture)showCapture()
+else if(g.pending)decide()
 else if(returnNotice)showOffline()

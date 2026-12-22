@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · v0.9.5.1</title>
+<title>猫街 King · v0.9.5.2</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -35,16 +35,12 @@ footer{text-align:center;margin-top:20px}a{color:inherit}
 dialog{margin:auto;width:min(92%,420px);max-height:93dvh}
 dialog::backdrop{background:#122b26aa}
 .full{width:100%}
-#tap{font-size:21px;height:80px}
 progress{width:100%;accent-color:#278769}
 #arena>div{flex:1;min-width:0}
 #msg{min-height:48px}
 ol{font-size:13px;padding-left:22px}
 
-.track{height:28px;background:linear-gradient(90deg,#efdcd3 35%,#83d7a2 35% 65%,#efdcd3 65%);border-radius:8px}
-#needle{height:100%;width:5px;background:#213e36;position:relative}
 .warn{color:#af351d;font-weight:700}
-#tap{user-select:none}
 .alert{background:#ffebd9;padding:12px;border-radius:12px;color:#8e3618}.card small{display:block}progress{display:block} .badge{color:#226651;font-size:13px}.preview{background:#f1f3e5;padding:9px;border-radius:8px;color:#325748;font-size:14px}
 #throne,.royal{background:#382839;color:#ffe197;border:0;margin-top:7px;padding:9px;text-align:center}.royal{border-radius:16px;padding:20px}.royal progress{accent-color:#ffd36d}.trait,.awaken{background:#fff1d0;padding:8px 10px;border-radius:10px}.awaken{font-size:14px}.awaken button{margin-top:8px}nav button{padding-inline:4px}#arena{overflow-wrap:anywhere}
 body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 52px,#ecd1ad 52px 54px)}body[data-region="2"] #map{background:repeating-linear-gradient(0deg,#dce4f2 0 52px,#cdd9ea 52px 54px)}
@@ -83,8 +79,21 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 .saleTrack>*{position:absolute;height:100%}.hitZone{background:#299675}.goldZone{background:#ffcb46}
 .saleTrack i{top:-6px;height:44px;width:5px;transform:translateX(-50%);background:#172d2a;box-shadow:0 0 0 2px white;border-radius:3px}
 .results{justify-content:center;font-size:14px;margin-bottom:10px}
+
+#challenge p{margin:8px 0}#challenge #clock{margin:10px 0;height:12px}
+#clock[hidden]{display:none}.tiles{display:grid;gap:5px;margin-top:10px}
+.tiles button{padding:3px 0;min-width:0;height:clamp(41px,13vw,56px);font-size:18px}
+.tiles button:disabled{opacity:1}.tiles .wall{background:#cbb8a0}.tiles .exit{background:#c7e8cd}
+.tiles button.litTile,.tiles button.picked{background:#ffcb45;border:2px solid #98590b}
+.wand{height:104px;position:relative;font-size:42px;overflow:hidden}
+.wand span,.wand i{position:absolute;bottom:8px;transition:left .08s;left:12%}
+.wand i{left:65%;font-style:normal;animation:bob .65s infinite alternate}
+.wand i:before{content:"";position:absolute;left:50%;height:60px;bottom:80%;width:2px;background:#b97841}
+.wand.feint span{left:36%}.wand.bite span{left:26%}.wand.bite i{left:43%;animation:none}
+@keyframes bob{to{transform:translateY(-14px) rotate(12deg)}}
+@media(prefers-reduced-motion:reduce){.wand i{animation:none}}
 </style>
-<header><h1>猫街 <i>King</i></h1><small>v0.9.5.1</small><span id="money"></span></header>
+<header><h1>猫街 <i>King</i></h1><small>v0.9.5.2</small><span id="money"></span></header>
 <div id="guide"></div>
 <button class="full cta" id="offline" data-cmd="offline" disabled>暂无离线收益</button>
 <button class="full" id="throne" data-cmd="throne">猫王殿</button>
@@ -92,5 +101,5 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 <main></main>
 <footer><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <dialog></dialog>
-<script src="config.js?v=951"></script><script src="rules.js?v=951"></script><script src="app.js?v=951"></script>
+<script src="config.js?v=952"></script><script src="rules.js?v=952"></script><script src="app.js?v=952"></script>
 </html>

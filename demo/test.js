@@ -1,7 +1,6 @@
 const config=require("./config")
-const {windowMs}=config
 const assert = require('node:assert/strict')
-const {battle,hit}=require('./rules')
+const {battle,trapSolution,blockStep,escapePath}=require('./rules')
 const c=(hp,atk,pass=0)=>({hp,atk,pass})
 const f=c(1,1,4), d=c(3,2), m=c(1,1)
 assert.equal(battle([f,d,m],[c(11,2)]).result,1)
@@ -11,8 +10,7 @@ assert.equal(battle([c(100,1)],[c(100,1)]).result,0)
 const sweep=battle([c(10,2),m],[m,m,m,m])
 assert.deepEqual(sweep.frames.map(t=>t.pair[0].hp),[9,8,7,6])
 assert.equal(sweep.result,1)
-assert.deepEqual([-1,0,windowMs,windowMs+1,Infinity].map(t=>hit(t,windowMs)),[false,true,true,false,false])
-const {createGame,strike}=require('./rules')
+const {createGame}=require('./rules')
 const g=createGame(config,()=>.5)
 assert.equal(g.squad.length,0)
 assert.equal(g.train(),false)
@@ -59,10 +57,6 @@ assert.ok(g.unlock('punch'))
 assert.ok(g.equip('punch'))
 assert.equal(g.unlock('punch'),false)
 assert.equal(g.fish,balance-32)
-const foe=c(50,5)
-assert.equal(strike(g.hero,foe,0,850).damage,16)
-assert.equal(strike(g.hero,foe,0,850).damage,8)
-assert.equal(strike(g.hero,foe,851,850).damage,5)
 
 const sim=createGame(config,()=>.5)
 for(let i=0;i<11;i++){sim.encounter(sim.spawn())(1,0);if(sim.pending)sim.resolve(null,0)}
@@ -123,8 +117,7 @@ console.log('v0.4 规则通过')
 // 用五只首批街猫、派遣和复战验证完整成长路线。
 const run=createGame(config,()=>.5)
 for(let i=0;i<5;i++){
-  const cat=run.spawn(),me={...run.hero},enemy={...cat}
-  while(enemy.hp) strike(me,enemy,0,850)
+  const cat=run.spawn()
   run.encounter(cat)(1,0)
   if(run.pending)run.resolve(null,0)
   if(i<3)run.squad.push(cat)
@@ -188,7 +181,7 @@ for(const [i,cost] of [32,64,128].entries()){
   assert.equal(money.fish,0)
   if(!i)money.equip('punch')
   const cat={...money.hero}
-  assert.equal(strike(cat,c(100,1),0,850).damage,[16,20,24][i])
+  assert.equal(money.captureInfo(money.spawn()).perfect,13+i)
   assert.equal(battle([cat],[m]).frames[0].hits[0],[16,20,24][i])
 }
 const stages=createGame(config)
@@ -536,9 +529,9 @@ kit.fish=500
 assert.equal(kit.slots(),1)
 assert.equal(kit.equip('punch'),false)
 kit.unlock('punch')
-assert.equal(strike({...kit.hero},c(100,1),0,850).damage,8)
+assert.equal(kit.captureInfo({hp:24,atk:8}).punch,0)
 kit.equip('punch')
-assert.equal(strike({...kit.hero},c(100,1),0,850).damage,16)
+assert.equal(kit.captureInfo({hp:24,atk:8}).punch,1)
 assert.equal(kit.equip('punch'),false)
 for(let i=0;i<3;i++)kit.encounter(kit.spawn())(1,0)
 kit.encounter(kit.lands[0])(1,0)
@@ -546,7 +539,7 @@ for(const id of ['life','guard','leech'])assert.ok(kit.unlock(id))
 assert.equal(kit.equip('guard'),false)
 assert.equal(kit.equip('leech'),false)
 assert.ok(kit.equip('leech','punch'))
-assert.equal(strike({...kit.hero},c(100,1),0,850).damage,8)
+assert.equal(kit.captureInfo({hp:24,atk:8}).punch,0)
 for(const l of kit.lands.slice(1)){
   kit.encounter(l)(1,0)
   if(kit.pending)kit.resolve(null,0)
@@ -870,4 +863,142 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   resumed.claim()
   assert.equal(resumed.hints().offline,false)
   console.log('v0.9.5 奖励、成长、觉醒、收集、跨区入侵与已读进度通过')
+}
+
+// v0.9.5.2 以虚拟时钟覆盖五种收服玩法。
+{
+  function setup(mode,rare=false){
+    const game=createGame({...config,capture:{...config.capture,modes:[mode]}},()=>.5)
+    game.records.firstNormal=true
+    const cat=game.spawn()
+    if(rare)cat.grade='中级'
+    const pool=[cat]
+    const d=game.startCapture(pool,0,0)
+    assert.equal(d.mode,mode)
+    game.captureMove(pool,'ready',0)
+    return {game,pool,d,r:d.round,move:(choice,now)=>game.captureMove(pool,choice,now)}
+  }
+  for(const rare of [false,true]){
+    for(const mode of config.capture.modes){
+      const {game,pool,r,move}=setup(mode,rare)
+      let out
+      if(mode==='hide'){
+        assert.equal(move(r.targets[0],r.delay-1),null)
+        assert.equal(new Set(r.targets).size,rare?5:3)
+        for(const i of r.targets)out=move(i,r.delay+2000)
+      }
+      if(mode==='memory'){
+        assert.equal(r.sequence.length,rare?5:3)
+        for(const i of r.sequence)out=move(i,r.delay+1000)
+      }
+      if(mode==='guess'){
+        assert.equal(r.sequence.length,rare?5:4)
+        const next=r.sequence[rare?2:0]
+        out=move((next+2)%3,2000)
+      }
+      if(mode==='lure'){
+        assert.equal(r.need,rare?8:5)
+        const bite=r.delay+350
+        for(let j=0;j<r.need;j++)out=move(0,bite+j*180)
+      }
+      if(mode==='trap'){
+        const path=trapSolution(r.board,r.optimal)
+        assert.ok(path)
+        assert.equal(move(r.board.exits[0],0),null)
+        for(const cell of path)out=move(cell,1000)
+      }
+      assert.ok(out.perfect,mode)
+      assert.equal(out.receipt.reward,rare?24:12)
+      assert.equal(pool[0],null)
+      assert.equal(game.cats.length,1)
+      assert.equal(move(0,10000),null)
+    }
+  }
+  for(const boards of config.capture.boards)for(const board of boards){
+    assert.ok(escapePath(board).length>1)
+    const path=trapSolution(board,board.size-2)
+    assert.ok(path?.length)
+    assert.ok(path.reduce(blockStep,board).won)
+  }
+  const first=createGame(config,()=>.5),street=first.streetBatch()
+  const firstD=first.startCapture(street,0,0)
+  assert.equal(firstD.mode,'hide')
+  assert.equal(first.startCapture(street,0,0),null)
+  first.captureMove(street,'ready',0)
+  const lost=first.captureMove(street,null,8000)
+  assert.ok(!lost.win)
+  assert.equal(lost.receipt.reward,2)
+  assert.equal(street[0],null)
+  first.startCapture(street,1,0)
+  assert.equal(first.captureMove(street,'quit',8001).receipt.reward,0)
+  const batch=first.encounter(first.lands[0])(1,9000).firstBatch
+  const slot=batch.findIndex(c=>c.grade==='中级'),ids=batch.map(c=>c.id)
+  first.startCapture(batch,slot,0)
+  first.captureMove(batch,'quit',10000)
+  assert.equal(middle(batch),1)
+  assert.notEqual(batch[slot].id,ids[slot])
+  assert.ok(batch.every((c,j)=>j===slot||c.id===ids[j]))
+  assert.ok(first.firstMediumDue())
+  const close=setup('lure')
+  assert.equal(close.move(0,close.r.delay-1).win,false)
+  const slow=setup('lure')
+  const bite=slow.r.delay
+  slow.move(0,bite)
+  assert.equal(slow.move(0,bite+2000).win,false)
+  const mid=setup('memory')
+  const resumed=createGame(config)
+  resumed.restore(JSON.parse(JSON.stringify(mid.game.snapshot(0))),100)
+  assert.deepEqual(resumed.records.capture,mid.d)
+  assert.equal(resumed.captureMove(mid.pool,null,99999).win,false)
+  const repeated=createGame(config,()=>0)
+  const modes=[]
+  for(let i=0;i<20;i++){
+    const pool=[repeated.spawn()]
+    modes.push(repeated.startCapture(pool,0,0).mode)
+    repeated.captureMove(pool,'quit',0)
+    if(i>=2)assert.ok(new Set(modes.slice(-3)).size>1)
+  }
+  const veteran=createGame(config,()=>.5)
+  const normal=veteran.spawn(),rare={...normal,grade:'中级'}
+  assert.ok(!veteran.captureInfo(normal).direct)
+  for(let i=1;i<=30;i++){
+    veteran.encounter(veteran.spawn())(1,0)
+    if(veteran.pending)veteran.resolve(null,0)
+    assert.equal(veteran.prestige().level,i<10?0:i<30?1:2)
+  }
+  assert.equal(veteran.captureInfo(normal).saves,1)
+  assert.equal(veteran.captureInfo(normal).easier,1)
+  for(let i=0;i<3;i++)veteran.lands[i].owned=true
+  assert.equal(veteran.prestige().level,3)
+  assert.equal(veteran.captureInfo(normal).direct,false)
+  assert.equal(veteran.startCapture([rare],0,0,true),null)
+  veteran.hero.atk=50;veteran.hero.hp=160
+  assert.equal(veteran.captureInfo({...normal,hp:150,atk:50},0).direct,true)
+  for(let i=3;i<6;i++)veteran.lands[i].owned=true
+  assert.equal(veteran.prestige().level,4)
+  assert.equal(veteran.captureInfo(rare).direct,false)
+  const direct=[veteran.spawn()]
+  veteran.startCapture(direct,0,0,true)
+  assert.equal(veteran.captureMove(direct,'direct',0).receipt.reward,8)
+  assert.ok(veteran.resolve(null,0))
+  for(let i=6;i<9;i++)veteran.lands[i].owned=true
+  assert.equal(veteran.prestige().level,5)
+  assert.equal(veteran.captureInfo(rare).direct,true)
+  veteran.records.crowned=true
+  Object.assign(veteran.hero,{skills:['punch'],equipped:['punch'],ranks:{punch:3},awake:{punch:true}})
+  const royal=[rare]
+  assert.equal(veteran.startCapture(royal,0,0,true).info.level,6)
+  assert.equal(veteran.captureMove(royal,'direct',0).receipt.reward,32)
+  const saved=createGame(config,()=>.5)
+  Object.assign(saved.hero,{skills:['punch'],equipped:['punch'],ranks:{punch:3},awake:{punch:true}})
+  const few=[saved.spawn()]
+  const trial=saved.startCapture(few,0,0)
+  assert.equal(trial.round.limit,6500)
+  saved.captureMove(few,'ready',0)
+  assert.ok(saved.captureMove(few,null,11000).more)
+  saved.captureMove(few,'ready',12000)
+  let rescued
+  for(const i of trial.round.targets)rescued=saved.captureMove(few,i,16000)
+  assert.equal(rescued.receipt.reward,8)
+  console.log('五种收服、逃跑补位、补救、威慑六阶、重爪、读档与完美奖励通过')
 }

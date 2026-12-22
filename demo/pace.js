@@ -1,7 +1,8 @@
 // 每天两次，每次十分钟。模拟每批征服五只、保留首发，按地盘顺序尝试推进。
 const config=require('./config')
 const {createGame,battle}=require('./rules')
-const reportIncome=process.argv.includes('--income')
+const simulateCapture=process.argv.includes('--capture')
+const reportIncome=simulateCapture||process.argv.includes('--income')
 function simulate(seed,minutes,totals){
   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32)
   let g=createGame(config,rng),now=0
@@ -28,6 +29,20 @@ function simulate(seed,minutes,totals){
     source='other'
     for(const t of g.missions())if(!t.claimed&&!g.claimTask(t.id))break
   }
+  function recruitBatch(batch,region,join){
+    // 仅用于经济敏感性分析。首中级失败的补位留到下次访问，不循环刷取。
+    for(const cat of batch){
+      const info=g.captureInfo(cat,region)
+      const direct=simulateCapture&&info.direct
+      const chance=info.rare ? .70 : .85
+      const first=!simulateCapture||direct||rng()<chance
+      const win=first||rng()<1-(1-chance)**info.saves
+      const perfect=simulateCapture&&first&&(direct?info.level===6:rng()<.25)
+      g.encounter(cat,perfect?'perfect':'fight')(win?1:-1,now)
+      if(g.pending)g.resolve(null,now)
+      if(join&&g.squad.length<3&&g.idle(cat))g.squad.push(cat)
+    }
+  }
   function learn(){
     for(const [id] of config.skills)while(g.unlock(id)){}
     for(const id of Object.keys(config.awaken))g.awaken(id)
@@ -53,12 +68,8 @@ function simulate(seed,minutes,totals){
     }
     g.claim(process.argv.includes("--double"))
     collectExtras()
-    const batch=g.streetBatch(g.unlocked(2)?2:g.unlocked(1)?1:0)
-    for(const cat of batch){
-      g.encounter(cat)(1,now)
-      if(g.pending)g.resolve(null,now)
-      if(g.squad.length<3 && g.idle(cat))g.squad.push(cat)
-    }
+    const region=g.unlocked(2)?2:g.unlocked(1)?1:0
+    recruitBatch(g.streetBatch(region),region,true)
     for(let t=0;t<=minutes;t++){
       if(t)now+=60000
       source='work'
@@ -71,11 +82,8 @@ function simulate(seed,minutes,totals){
         if(action){
           const result=battle([...g.squad,g.hero],g.enemies(l,action)).result
           const receipt=g.encounter(l,action)(result,now)
-          for(const newcomer of receipt.firstBatch||[]){
-            g.encounter(newcomer)(1,now)
-            if(g.pending)g.resolve(null,now)
-          }
           if(g.pending)g.resolve(null,now)
+          if(receipt.firstBatch)recruitBatch(receipt.firstBatch,0,false)
           if(!l.owned)break
           marks[i]??=day
           learn()

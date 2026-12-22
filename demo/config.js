@@ -65,7 +65,7 @@ const config = {
   },
   // 编号、名称、效果、主条件、逐级门槛、条件文案、百分比、追加立威条件
   skills:[
-    ['punch','重爪','首次命中造成 # 伤害，单挑也生效','fish',[32,64,128],'消耗小鱼干',[200,250,300]],
+    ['punch','重爪','团战首击造成 # 伤害，收服时延长时间并提高完美奖金','fish',[32,64,128],'消耗小鱼干',[200,250,300]],
     ['guard','兄弟撑腰','每位退场小弟提供 # 最大生命的登场护盾','street',[3,6,10],'累计收服街猫',[15,20,25]],
     ['leech','偷吃鱼干','攻击后存活，回复伤害值的 #','奶牛',[2,3,5],'累计收服奶牛',[20,25,30]],
     ['life','九条命','每场首次倒下以 # 最大生命复活','肥彪',[1,2,2],'累计收服肥彪',[50,65,80],['纸箱巷',0,0,5]],
@@ -115,7 +115,7 @@ const config = {
     revenge:{name:'绝地反击',rank:30,medium:15,desc:'每次复活立刻追加一次基础攻击'},
     will:{name:'战意传承',rank:35,album:25,desc:'登场时继承小弟的击杀层数'},
 
-    punch:{name:'连环重爪',rank:6,desc:'接力战每换一名对手，首击再次触发重爪'},
+    punch:{name:'连环重爪',rank:6,desc:'接力战每换一名对手，首击再次触发重爪。收服时多一次补救，完美奖金翻倍'},
     life:{name:'再战一命',rank:10,desc:'每场接力战可复活两次，每次恢复 80% 生命'}
   },
   monarch:{name:'初代猫王',hp:2950,atk:440,color:'#eac45a'},
@@ -141,8 +141,20 @@ const config = {
     traits:{each:2,goals:[['天赋收集','all',5,6],['全部天赋','all',11,20]]}
   },
   economy:{incomeFactor:0.1,base:8,step:2,curve:0.36,first:[16,28,44,80,100,120,180,220,300],rank:[12,20,32,40,50,60,80,100,120],replay:[2,4,6,8,10,12,14,16,18],
-    cooldown:30000,street:8,loss:2,raid:24,crown:100},
-  cap:3, refund:4, raidDrop:.05, dailyDrop:.2, pity:5, dailyPower:1.6, maxRank:5, raidMin:10, raidMax:20, adMs:3000, modes:["反应出爪","时机对拳","鱼干拔河","猫猫猜拳"],
-  rare:{pity:5,base:2,perLand:4,levels:10,perStep:2,max:20}, windowMs:850, refreshMs:10*60*1000, incomeMs:10000
+    cooldown:30000,street:8,medium:16,loss:2,raid:24,crown:100},
+  capture:{
+    titles:['尚未解锁','初露锋芒','小有名气','威震老街','名扬全城','地下皇帝','猫街King'],
+    caps:[[22,70],[54,175],[115,380]],
+    modes:['guess','hide','memory','trap','lure'],
+    names:{guess:'猫猫猜拳',hide:'躲猫猫',memory:'猫爪记忆',trap:'堵住那只猫',lure:'逗猫棒'},
+    weights:[{guess:25,hide:25,memory:15,trap:10,lure:25},{guess:15,hide:20,memory:20,trap:25,lure:20}],
+    moves:['出爪','扑咬','闪避'],
+    boards:[
+      [[4,6,8,12],[0,6,10],[0,8],[11],[5,13,14,15]].map(walls=>({size:4,cat:9,exits:[3],walls})),
+      [[2,8,16,17,18,22],[10,14,22],[11,17,21,22,23],[2,14,16,19,22],[2,14,17]].map(walls=>({size:5,cat:12,exits:[0,4],walls}))
+    ]
+  },
+  cap:3, refund:4, raidDrop:.05, dailyDrop:.2, pity:5, dailyPower:1.6, maxRank:5, raidMin:10, raidMax:20, adMs:3000,
+  rare:{pity:5,base:2,perLand:4,levels:10,perStep:2,max:20}, refreshMs:10*60*1000, incomeMs:10000
 }
 if(typeof module!=='undefined') module.exports=config
