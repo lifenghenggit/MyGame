@@ -197,7 +197,7 @@ function createGame(cfg, random=Math.random) {
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
   const economy=cfg.economy
-  const records={album:{},best:0,crowned:false,solo:false,lossAt:0}
+  const records={traits:{},album:{},best:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
   const common=talents.filter(t=>!cfg.exclusive.includes(t))
@@ -578,6 +578,7 @@ function createGame(cfg, random=Math.random) {
       if(recruit){
         if(land)recruit={...recruit,id:++serial,talent:rollTalent()}
         if(recruit.grade==='中级')totals.medium=(totals.medium||0)+1
+        if(recruit.talent)records.traits[recruit.talent]=true
         records.album[recruit.grade+recruit.name]=true
         for(const key of [land?'boss':'street',recruit.name])totals[key]=(totals[key]||0)+1
         if(land)mentor([recruit])
@@ -641,6 +642,7 @@ function createGame(cfg, random=Math.random) {
     squad.push(...data.squad.map(find))
     serial=data.serial
     state.pending=data.pending
+    for(const c of [...cats,state.pending])if(c?.talent)records.traits[c.talent]=true
     state.fish=data.fish
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
     hero.equipped=hero.equipped.slice(0,slots())

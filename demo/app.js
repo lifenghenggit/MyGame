@@ -103,11 +103,29 @@ function album(){
   })
   popup('<h2>猫咪图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+pages.join('')+btn('返回','close','','full dark'))
 }
+const traitNames=Object.keys(config.talents)
+const traitType=name=>config.workTraits.includes(name)?'驻守':'战斗'
+const traitCount=(names=traitNames)=>names.filter(name=>g.records.traits[name]).length+'/'+names.length
+const traitButton=()=>btn('天赋说明 · '+traitCount(),'traits','','full')
+function showTraits(){
+  const groups=['战斗','驻守'].map(type=>{
+    const names=traitNames.filter(name=>traitType(name)===type)
+    return '<h3>'+type+'天赋 · '+traitCount(names)+'</h3>'+names.map(name=>{
+      const seen=g.records.traits[name]
+      const count=cats.filter(c=>c.talent===name).length
+      return '<div class="entry">'+row('<b class="'+(seen?'lit':'')+'">'+(seen?'✓ ':'○ ')+name+'</b><small>'+
+        (seen?'已收集 · 持有 '+count+' 只':'未收集')+'</small>')+'<p>'+config.talents[name]+'</p></div>'
+    }).join('')
+  })
+  popup(row('<h2>天赋说明 · '+traitCount()+'</h2>'+btn('返回',g.pending?'pendingTag':'close',pendingTag))+
+    '<small>收服即点亮，放走或遣散后仍保留记录。</small>'+groups.join('')+
+    btn('返回',g.pending?'pendingTag':'close',pendingTag,'full dark'))
+}
 function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
     btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
-  return regionBar()+btn('猫咪图鉴 · '+Object.keys(g.records.album).length+'/39','album','','full')+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
+  return regionBar()+row(btn('猫咪图鉴 · '+Object.keys(g.records.album).length+'/39','album')+traitButton())+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>'+(lands[0].owned?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首占纸箱巷必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
@@ -147,7 +165,7 @@ function decide(summary='',tag='全部'){
   const c=g.pending, same=g.count(c.name)>=config.cap
   const options=g.candidates().sort((a,b)=>Number(b.name===c.name)-Number(a.name===c.name))
   popup(summary+'<h2>'+(same?c.name+' 已有 3 只':'统治力已满')+'</h2>'+
-    '新伙伴 · '+profile(c)+peers(c)+leadership()+
+    '新伙伴 · '+profile(c)+peers(c)+leadership()+traitButton()+
     btn('放走新伙伴 +'+config.refund,'release','','full')+
     '<h3>选择替换对象</h3>'+tagged(options,tag,'pendingTag',x=>
       card(role(x)+' · '+profile(x)+btn('对比 '+label(x),'compare',x.id,'full dark'))))
@@ -179,7 +197,7 @@ function synergies(){
 function roster(){
   const team=squad.map((c,i)=>card('<b>'+ (i+1)+'　'+label(c)+'</b>　'+stats(c)+skillInfo(c)+
     row(btn('前移','up',i,'',!i)+btn('下阵','out',i)))).join('')
-  return leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
+  return traitButton()+leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
     '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 60% / 75%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
     '<h2>未上阵 · 天赋筛选</h2>'+tagged(cats.filter(c=>!squad.includes(c)),rosterTag,'rosterTag',c=>{
       const land=lands.find(l=>l.worker===c)
@@ -188,7 +206,7 @@ function roster(){
     })+btn('去街头招募','go',0,'full')
 }
 function skillInfo(c){
-  const trait=c.talent? '<small class="trait">'+c.talent+' · '+config.talents[c.talent]+'</small>':''
+  const trait=c.talent? '<small class="trait">'+traitType(c.talent)+' · '+c.talent+' · '+config.talents[c.talent]+'</small>':''
   const a=config.bosses[c.name]
   const rare=c.grade==='中级'?'<small>中级接力专长 · '+config.rareSkills[g.specialty(c)]+'</small>':''
   return rare+trait+(a?'<small>战 · '+a[0]+'　'+a[1]+'<br>营 · '+a[2]+'　'+a[3]+'</small>':'')
@@ -470,6 +488,7 @@ document.addEventListener('click',e=>{
   const i=Number(arg), c=cats.find(cat=>cat.id===i), l=lands[i]
   modal.close()
   switch(cmd){
+    case 'traits':return showTraits()
     case 'album':return album()
     case 'region':{
       if(i===region || !g.unlocked(i))return

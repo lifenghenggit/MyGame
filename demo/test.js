@@ -623,3 +623,32 @@ assert.deepEqual(restoredKit.hero.equipped,['life'])
 assert.equal(restoredKit.hero.skills.length,3)
 console.log('直接升级、技能槽边界、快速编队、派遣及重载通过')
 }
+
+// v0.9.3.2 天赋按收服记录，小鱼干仍需主动花费。
+{
+  const game=createGame(config,()=>.5)
+  const cat=game.spawn()
+  assert.deepEqual(game.records.traits,{})
+  game.encounter(cat)(-1,0)
+  assert.deepEqual(game.records.traits,{})
+  game.encounter(cat)(1,1)
+  assert.equal(game.hero.level,1)
+  assert.equal(game.fish,10)
+  assert.ok(game.train())
+  assert.equal(game.fish,2)
+  game.dismiss(cat)
+  for(const talent of ['传功','传功','护主','包租公']){
+    game.encounter({...game.spawn(),talent})(1,2)
+  }
+  assert.equal(game.pending.talent,'包租公')
+  game.resolve(null,3)
+  const saved=JSON.parse(JSON.stringify(game.snapshot(4)))
+  const fresh=createGame(config)
+  fresh.restore(saved,4)
+  assert.deepEqual(fresh.records.traits,{[cat.talent]:true,传功:true,护主:true,包租公:true})
+  delete saved.records.traits
+  const legacy=createGame(config)
+  legacy.restore(saved,4)
+  assert.deepEqual(legacy.records.traits,{传功:true,护主:true})
+  console.log('手动升级与天赋收集、放走、读档通过')
+}
