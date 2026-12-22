@@ -340,15 +340,31 @@ function createGame(cfg, random=Math.random) {
   function unlocked(r){
     return Number.isInteger(r) && r>=0 && r<cfg.regions.length && lands.slice(0,r*3).every(l=>l.owned)
   }
+  const hasLand=()=>lands.some(l=>l.owned)
+  const firstMediumDue=()=>hasLand()&&!totals.medium
+  function restoreStreet(pool,region){
+    if(!firstMediumDue())return
+    records['dry'+region]=0
+    const first=pool.findIndex(c=>c?.grade==='中级')
+    if(first<0){
+      const empty=pool.indexOf(null)
+      pool[empty<0?Math.floor(random()*pool.length):empty]=streetCat(true,region)
+    }else{
+      for(let i=first+1;i<pool.length;i++){
+        if(pool[i]?.grade==='中级')pool[i]=streetCat(false,region)
+      }
+    }
+  }
   function rarePercent(){
-    if(!lands[0].owned)return 0
+    if(!hasLand())return 0
     const r=cfg.rare
     return Math.min(r.max,r.base+(lands.filter(l=>l.owned).length-1)*r.perLand+
       Math.floor(hero.level/r.levels)*r.perStep)
   }
 
   function batchesLeft(region=0){
-    if(!lands[0].owned)return null
+    if(!hasLand())return null
+    if(firstMediumDue())return 1
     return cfg.rare.pity-(records['dry'+region]||0)
   }
   function oneRareBatch(region=0){
@@ -572,7 +588,7 @@ function createGame(cfg, random=Math.random) {
       if(!win && reward) records.lossAt=now+economy.cooldown
       if(win && land && target.owned && action==='fight' && reward)target.replayAt=now+economy.cooldown
       state.fish=Math.round(100*(state.fish+reward))/100
-      const refreshStreet=win && target===lands[0] && !target.owned && action==='fight'
+      const refreshStreet=win && land && !hasLand() && action==='fight'
       let recruit,notice=reward?'':win?'复战奖励冷却中，可继续练习。':'保底冷却中，30 秒内仅发一次。'
       if(action==='daily'){
         notice='今日挑战已用完，明天可再挑战。'
@@ -618,7 +634,7 @@ function createGame(cfg, random=Math.random) {
       let firstBatch
       if(refreshStreet){
         firstBatch=oneRareBatch()
-        notice+=' 猫多势众！街头已免费刷新，1 只金色中级猫和 4 只普通猫，快去单挑吧。'
+        notice+=' 街头已免费刷新！首次收服前，每批固定有 1 只金色中级猫。'
       }
       return {reward,recruit,notice,refreshStreet,firstBatch}
     }
@@ -679,11 +695,11 @@ function createGame(cfg, random=Math.random) {
     trackTasks()
     mentor()
     state.bank=data.bank
-    if(!lands[0].owned)records.dry0=0
+    if(!hasLand())records.dry0=0
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

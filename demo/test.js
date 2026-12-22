@@ -369,7 +369,7 @@ const [alley1,store1,market1]=intro.lands
 assert.equal(intro.rarePercent(),0)
 intro.hero.level=100
 store1.owned=true
-assert.equal(intro.spawn().grade,'普通')
+assert.equal(intro.streetBatch().filter(c=>c.grade==='中级').length,1)
 store1.owned=false
 intro.hero.level=1
 const tutorial=intro.enemies(alley1)
@@ -427,6 +427,14 @@ t83.encounter(t83.spawn())(1)
 for(let i=0;i<10;i++)assert.equal(middle(t83.streetBatch()),0)
 assert.equal(t83.batchesLeft(),null)
 t83.encounter(t83.lands[0])(1)
+for(let i=0;i<8;i++)assert.equal(middle(t83.streetBatch()),1)
+const firstRare=t83.streetBatch().find(c=>c.grade==='中级')
+t83.encounter(firstRare)(-1)
+assert.ok(t83.firstMediumDue())
+t83.encounter(firstRare)(1)
+if(t83.pending)t83.resolve()
+assert.ok(!t83.firstMediumDue())
+assert.ok(t83.missions().find(t=>t.id==='rare').done)
 for(let i=0;i<4;i++)assert.equal(middle(t83.streetBatch()),0)
 const reload83=make83()
 reload83.restore(JSON.parse(JSON.stringify(t83.snapshot())),Date.now())
@@ -496,7 +504,8 @@ for(let area=0;area<3;area++){
   assert.ok(!city.unlocked(area+1))
   recruit90(zone[2])
   assert.ok(zone.every(l=>l.rank===0))
-  if(area>0)assert.equal(city.batchesLeft(area),5)
+  if(!area)recruit90(city.streetBatch().find(c=>c.grade==='中级'))
+  assert.equal(city.batchesLeft(area),5)
   const breeds=[config.breeds,...config.visitors][area]
   for(const mid of [true,false]){
     draws90=breeds.flatMap((_,i)=>[(i+.5)/5,mid?0:.9,.5,.5,.5])
@@ -702,4 +711,25 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   assert.equal(resume.fish,start+tasks.reduce((n,t)=>n+t.fish,0))
   assert.equal(resume.missions().filter(t=>t.medal&&t.claimed).length,7)
   console.log('v0.9.4 提前完成、手动领奖、读档和七章收集通过')
+}
+
+{
+  const firstMid=createGame(config,()=>0)
+  const oldPool=firstMid.streetBatch()
+  const win=firstMid.encounter(firstMid.lands[1])(1,0)
+  assert.equal(middle(win.firstBatch),1)
+  firstMid.restoreStreet(oldPool,0)
+  assert.equal(middle(oldPool),1)
+  const ids=oldPool.map(c=>c.id)
+  firstMid.restoreStreet(oldPool,0)
+  assert.deepEqual(oldPool.map(c=>c.id),ids)
+  for(const i of [0,2])assert.equal(firstMid.encounter(firstMid.lands[i])(1,0).firstBatch,undefined)
+  const secondArea=firstMid.streetBatch(1)
+  assert.equal(middle(secondArea),1)
+  const cat=secondArea.find(c=>c.grade==='中级')
+  firstMid.encounter(cat)(1,0)
+  firstMid.dismiss(cat)
+  assert.equal(firstMid.batchesLeft(1),5)
+  assert.equal(middle(firstMid.streetBatch()),5)
+  console.log('任意地盘首胜、旧批次修复、跨区保底与收服后恢复概率通过')
 }

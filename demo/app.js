@@ -24,6 +24,7 @@ function spawnBatch(batch){
   refresh=Date.now()+config.refreshMs
 }
 if(!pool || Date.now()>=refresh) spawnBatch()
+else g.restoreStreet(pool,region)
 const face=c=>'<span aria-hidden="true" class="cat" style="--fur:'+(c.color||'#baa693')+'">ˋᴥˊ</span>'
 const label=c=>c.name+(c.id?' #'+c.id:'')
 const stats=c=>'血 '+c.hp+' · 攻 '+c.atk+(c.pass?' · 退场传攻 +'+c.pass:c.burst?' · 首击 +'+c.burst:'')
@@ -77,7 +78,7 @@ function switchRegion(i){
   region=i
   const area=districts[i]
   if(!area || area.refresh<=Date.now())spawnBatch()
-  else {pool=area.pool;refresh=area.refresh}
+  else {pool=area.pool;refresh=area.refresh;g.restoreStreet(pool,region)}
 }
 function navigate(id){
   const task=g.missions().find(t=>!t.claimed)
@@ -175,9 +176,9 @@ function street(){
   return regionBar()+row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39','album')+traitButton())+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
-    row('<small>'+(lands[0].owned?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首占纸箱巷必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
-    '<p>'+(g.batchesLeft(region)===null?'首占纸箱巷后开启五批保底':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
-    (lands[0].owned?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
+    row('<small>'+(g.firstMediumDue()?'首只中级猫保底中':g.batchesLeft(region)!==null?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首次占地必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
+    '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，单挑失败可重试。':g.batchesLeft(region)===null?'打赢任意地盘头领，街头就会出现金色中级猫。':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
+    (!g.firstMediumDue()&&g.batchesLeft(region)!==null?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
     card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
 function leadership(open=false){
@@ -269,7 +270,7 @@ function territory(){
       const fixed=g.permanent(l)
       const boss=g.enemies(l,l.owned&&!fixed?'rank':'fight').at(-1)
       if(!l.owned)return card('<h2>'+l.name+'</h2><p>'+l.guards.length+' 名守卫 → '+boss.name+' · '+stats(boss)+'</p>'+
-        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首占免费刷新街头，固定 1 只中级和 4 只普通。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。','花姐能吸血，集中爆发。','先破盾再接重爪。','在第二击前击败闪电。','破甲可抵消铁壁。','别让白虎在半血下久战。','独眼能再起，留强力队员压轴。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
+        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首次占地免费刷新街头，首只中级猫收服前每批必出。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。','花姐能吸血，集中爆发。','先破盾再接重爪。','在第二击前击败闪电。','破甲可抵消铁壁。','别让白虎在半血下久战。','独眼能再起，留强力队员压轴。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
       const raid=l.raid?'<div class="alert"><b>'+l.raid+' 来袭 · '+({黑爪帮:'攻击 +25%',鱼骨帮:'生命 +25%',夜市帮:'多一名打手'}[l.raid])+'</b><p>威望受损，击退得 24 小鱼干，威望回满</p>'+btn('迎战入侵','raid',i,'full cta')+'</div>':''
       return card(row('<h2>'+l.name+'</h2><b>'+(fixed?'永久统治':'立威 '+l.rank+' / 5')+'</b>')+
         '<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
