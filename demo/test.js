@@ -15,7 +15,7 @@ assert.deepEqual([-1,0,windowMs,windowMs+1,Infinity].map(t=>hit(t,windowMs)),[fa
 const {createGame,strike}=require('./rules')
 const g=createGame(config,()=>.5)
 assert.equal(g.squad.length,0)
-assert.equal(g.train('health'),false)
+assert.equal(g.train(),false)
 const first=g.spawn(),second=g.spawn()
 assert.notEqual(first.id,second.id)
 assert.equal(first.grade,'普通')
@@ -53,7 +53,6 @@ g.recall(l,10000)
 g.collect(20000)
 assert.equal(g.fish,before+0.15)
 assert.ok(g.idle(second))
-assert.equal(g.train('boost'),false)
 assert.equal(g.unlock('king'),false)
 const balance=g.fish
 assert.ok(g.unlock('punch'))
@@ -151,7 +150,7 @@ for(const land of run.lands){
       clock+=3600000
       run.collect(clock)
       if(run.lands[0].owned)challenge(run.lands[0],'fight')
-      while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
+      while(run.fish>=run.price())run.train()
     }
     if(action==='fight'){
       run.squad.shift()
@@ -233,7 +232,7 @@ assert.equal(econ.encounter(alley)(1,30002).reward,2)
 assert.equal(econ.encounter(alley)(1,60001).reward,0)
 assert.equal(econ.encounter(alley)(1,60002).reward,2)
 assert.equal(econ.price(),8)
-assert.ok(econ.train('attack'))
+assert.ok(econ.train())
 assert.equal(econ.price(),10)
 const earn={...econ.spawn(),talent:'招财'}
 econ.encounter(earn)(1,61000)
@@ -257,7 +256,7 @@ while(run.trial().result!==1){
   assert.ok(++waits<=2000)
   clock+=3600000
   run.collect(clock)
-  while(run.fish>=run.price())run.train(run.hero.level%2?'attack':'health')
+  while(run.fish>=run.price())run.train()
 }
 const final=run.trial()
 assert.equal(final.settle().reward,100)
@@ -525,7 +524,7 @@ console.log('三区解锁、39 项图鉴、保底、六位头领通过')
 // v0.9.3 已学、装备、觉醒分别记录，移除后不得残留被动或全队光环。
 const kit=createGame(config,()=>.5)
 kit.fish=500
-assert.equal(kit.slots(),3)
+assert.equal(kit.slots(),1)
 assert.equal(kit.equip('punch'),false)
 kit.unlock('punch')
 assert.equal(strike({...kit.hero},c(100,1),0,850).damage,8)
@@ -535,7 +534,7 @@ assert.equal(kit.equip('punch'),false)
 for(let i=0;i<3;i++)kit.encounter(kit.spawn())(1,0)
 kit.encounter(kit.lands[0])(1,0)
 for(const id of ['life','guard','leech'])assert.ok(kit.unlock(id))
-kit.equip('guard');kit.equip('life')
+assert.equal(kit.equip('guard'),false)
 assert.equal(kit.equip('leech'),false)
 assert.ok(kit.equip('leech','punch'))
 assert.equal(strike({...kit.hero},c(100,1),0,850).damage,8)
@@ -543,7 +542,7 @@ for(const l of kit.lands.slice(1)){
   kit.encounter(l)(1,0)
   if(kit.pending)kit.resolve(null,0)
 }
-assert.equal(kit.slots(),6)
+assert.equal(kit.slots(),3)
 assert.ok(!kit.hero.skills.includes('wind'))
 assert.ok(kit.unlock('wind'))
 assert.equal(kit.unlock('wind'),false)
@@ -563,7 +562,7 @@ assert.equal(battle([m,h93(['guard'])],[c(100,3)]).frames[1].hits[0],22)
 assert.equal(battle([h93(['chain'])],[m,m]).frames[1].hits[1],0)
 assert.equal(battle([m,h93(['will'])],[m,m]).frames[1].hits[0],23)
 assert.deepEqual(battle([{...h93(['king','domain','shadow','wind']),equipped:[]}],[c(100,10)]).frames[0].hits,[20,10])
-assert.equal(run.slots(),6)
+assert.equal(run.slots(),3)
 assert.deepEqual(copy.hero.equipped,run.hero.equipped)
 console.log('v0.9.3 技能槽、换装与觉醒联动通过')
 assert.equal(Object.keys(config.awaken).length,14)
@@ -575,11 +574,52 @@ for(const [id] of config.skills){
   if(!run.awakening(id).active)assert.ok(run.awaken(id),id)
   assert.equal(run.awaken(id),false)
 }
-assert.equal(run.hero.equipped.length,6)
+assert.equal(run.hero.equipped.length,3)
 const champion=JSON.parse(JSON.stringify(run.snapshot(clock)))
 const persisted=createGame(config)
 persisted.restore(champion,clock)
 assert.deepEqual(persisted.hero.equipped,run.hero.equipped)
 assert.equal(Object.keys(persisted.hero.awake).length,14)
-assert.equal(persisted.slots(),6)
-console.log('14 项觉醒全部可达，称王后仍保留 6 槽')
+assert.equal(persisted.slots(),3)
+console.log('14 项觉醒全部可达，称王后仍保留 3 槽')
+
+// v0.9.3.1 直接升级、技能槽边界、快速编队与驻守
+{
+const quick=createGame(config,()=>.5)
+quick.fish=18
+assert.ok(quick.train())
+assert.deepEqual([quick.hero.hp,quick.hero.atk,quick.fish],[29,10,10])
+assert.ok(quick.train())
+assert.deepEqual([quick.hero.hp,quick.hero.atk,quick.fish],[34,11,0])
+assert.equal(quick.train(),false)
+for(const [i,land] of quick.lands.entries()){
+  land.owned=true
+  assert.equal(quick.slots(),[1,1,2,2,2,3,3,3,3][i])
+}
+const spare=createGame(config,()=>.5)
+for(const talent of ['接棒','截击','守财奴','破甲','威慑']){
+  spare.cats.push({...spare.spawn(),talent})
+}
+const home=spare.lands[0]
+Object.assign(home,{owned:true,fame:100,rank:0,next:600000,updated:0})
+const options=spare.workers(home)
+assert.equal(options[0].cat.talent,'守财奴')
+assert.equal(options[1].cat.talent,'威慑')
+assert.equal(options[2].fit,false)
+assert.equal(home.worker,null)
+assert.ok(spare.assign(home,options[0].cat,0))
+spare.formTeam()
+assert.deepEqual(spare.squad.map(x=>x.talent),['截击','破甲','接棒'])
+spare.formTeam()
+assert.equal(new Set(spare.squad).size,3)
+assert.ok(!spare.squad.includes(home.worker))
+assert.equal(spare.workers(home).length,1)
+const savedKit=spare.snapshot(0)
+savedKit.hero.skills=['life','guard','punch']
+savedKit.hero.equipped=['life','guard','punch']
+const restoredKit=createGame(config)
+restoredKit.restore(savedKit,0)
+assert.deepEqual(restoredKit.hero.equipped,['life'])
+assert.equal(restoredKit.hero.skills.length,3)
+console.log('直接升级、技能槽边界、快速编队、派遣及重载通过')
+}

@@ -251,7 +251,7 @@ function createGame(cfg, random=Math.random) {
   const available=(l,now=Date.now())=>l.owned && l.daily!==day(now)
   function price(){return economy.base+(hero.level-1)*economy.step+Math.floor(economy.curve*Math.max(0,hero.level-5)**2)}
   function slots(){
-    return 3+Math.floor(lands.filter(l=>l.owned).length/3)
+    return Math.min(3,1+Math.floor(lands.filter(l=>l.owned).length/3))
   }
   function equip(id,replace){
     const list=hero.equipped
@@ -375,15 +375,40 @@ function createGame(cfg, random=Math.random) {
       rareSkill(cat)
     }
   }
-  function train(key){
-    const cost=['attack','health'].includes(key)?price():0
-    if(!cost || state.fish<cost) return false
+  function gains(){
+    return {hp:5,atk:hero.level%2?2:1}
+  }
+  function train(){
+    const cost=price()
+    if(state.fish<cost)return false
+    const gain=gains()
     state.fish=Math.round((state.fish-cost)*100)/100
+    hero.hp+=gain.hp
+    hero.atk+=gain.atk
     hero.level++
-    if(key==='attack') hero.atk+=3
-    else hero.hp+=10
     mentor()
     return true
+  }
+  function formTeam(){
+    // 用粗略战力选人，再安排接力，不读取敌方或模拟战斗。
+    const score=c=>(c.hp+(c.entryShield||0)+4*c.atk+(c.burst||0)+(c.pass||0))*
+      (({截击:1.35,接棒:1.3,倾囊相授:1.3,传功:1.2,护主:1.15,破甲:1.2})[c.talent]||1)
+    const order=c=>({截击:-2,破甲:-1,倾囊相授:1,传功:1,接棒:2})[c.talent]||0
+    const team=cats.filter(c=>idle(c)||squad.includes(c)).sort((a,b)=>score(b)-score(a)).slice(0,3)
+    team.sort((a,b)=>order(a)-order(b))
+    squad.splice(0,squad.length,...team)
+  }
+  function workers(l){
+    const rented=lands.some(x=>x.worker?.talent==='包租公')
+    return cats.filter(idle).map(cat=>{
+      const local={...l,worker:cat}
+      if(['刀哥','白虎'].includes(cat.name))local.fame=Math.max(20,l.fame)
+      const extra=!rented&&cat.talent==='包租公'
+      const income=revenue(local)+(extra ? .1*lands.reduce((n,x)=>n+revenue(x),0):0)
+      const fit=!!cfg.bosses[cat.name]||['招财','守财奴'].includes(cat.talent)||extra||
+        (!permanent(l)&&(['威慑','地头蛇'].includes(cat.talent)||cat.grade==='中级'))
+      return {cat,fit,income,loss:decay(local)}
+    }).sort((a,b)=>b.fit-a.fit||b.income-a.income||a.loss-b.loss)
   }
   function idle(c){
     return cats.includes(c) && !squad.includes(c) && !lands.some(l=>l.worker===c)
@@ -459,7 +484,7 @@ function createGame(cfg, random=Math.random) {
     if(!l.worker)return 0
     const p=l.fame
     const factor=p>=100?1.5:p>=80?1.2:p>=50?1:p>=30?.75:p>0?.5:.2
-    const bonus=lands.some(x=>x.worker?.talent==='包租公')?1.1:1
+    const bonus=(l.worker.talent==='包租公'||lands.some(x=>x.worker?.talent==='包租公'))?1.1:1
     const local=({招财:1.5,守财奴:1.8})[l.worker.talent]||1
     const manage=({肥彪:1.3,花姐:1.25,闪电:1.3,独眼:1.4})[l.worker.name]||1
     return Math.round(100*economy.incomeFactor*bonus*local*l.rate*factor*(1+l.rank*.2)*manage)/100
@@ -618,13 +643,14 @@ function createGame(cfg, random=Math.random) {
     state.pending=data.pending
     state.fish=data.fish
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
+    hero.equipped=hero.equipped.slice(0,slots())
     mentor()
     state.bank=data.bank
     if(!lands[0].owned)records.dry0=0
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

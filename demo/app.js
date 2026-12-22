@@ -121,15 +121,47 @@ function leadership(open=false){
     '<p>每只占 1 点，同品种最多 3 只。累计收服含放走，达标自动扩容。</p>'+
     goals.map(x=>'<div>'+(x.done?'✓ ':'○ ')+x.name+' '+x.value+'/'+x.need+'　+'+x.bonus+'</div>').join('')+'</details>'
 }
-function decide(summary=''){
+let rosterTag='全部', pendingTag='全部', pendingSummary=''
+function role(x){
+  return squad.includes(x)?'上阵 #'+(squad.indexOf(x)+1):lands.find(l=>l.worker===x)?.name||'闲置'
+}
+function profile(c){
+  return '<b>'+label(c)+' · '+c.grade+'</b><p>'+stats(c)+'</p>'+skillInfo(c)
+}
+function peers(c){
+  const list=cats.filter(x=>x!==c&&x.name===c.name)
+  return '<h3>已有同品种 · '+list.length+' 只</h3>'+list.map(x=>
+    '<div>'+label(x)+' · '+x.grade+' · '+role(x)+'<br>'+stats(x)+' · '+x.talent+'</div>').join('')
+}
+function tagged(list,tag,cmd,draw){
+  const tags=['全部',...new Set(list.map(x=>x.talent))]
+  if(!tags.includes(tag))tag='全部'
+  const visible=list.filter(x=>tag==='全部'||x.talent===tag)
+  return '<div class="tags">'+tags.map(t=>btn(t,cmd,t,t===tag?'dark':'')).join('')+'</div>'+
+    (tag==='全部'?'':'<small class="trait">'+tag+' · '+config.talents[tag]+'</small>')+
+    visible.map(draw).join('')
+}
+function decide(summary='',tag='全部'){
+  pendingSummary=summary
+  pendingTag=tag
   const c=g.pending, same=g.count(c.name)>=config.cap
-  const role=x=>squad.includes(x)?'上阵 #'+(squad.indexOf(x)+1):lands.find(l=>l.worker===x)?.name||'闲置'
+  const options=g.candidates().sort((a,b)=>Number(b.name===c.name)-Number(a.name===c.name))
   popup(summary+'<h2>'+(same?c.name+' 已有 3 只':'统治力已满')+'</h2>'+
-    '<b>新伙伴 · '+label(c)+' · '+c.grade+'</b><p>'+stats(c)+'</p>'+skillInfo(c)+
-    leadership()+'<p>已计入收服。替换会继承原位置，离开的猫返还 '+config.refund+' 小鱼干。</p>'+
+    '新伙伴 · '+profile(c)+peers(c)+leadership()+
     btn('放走新伙伴 +'+config.refund,'release','','full')+
-    g.candidates().map(x=>card('<b>'+label(x)+' · '+x.grade+' · '+role(x)+'</b><p>'+stats(x)+'</p>'+skillInfo(x)+
-      btn('替换 '+label(x),'replace',x.id,'full dark'))).join(''))
+    '<h3>选择替换对象</h3>'+tagged(options,tag,'pendingTag',x=>
+      card(role(x)+' · '+profile(x)+btn('对比 '+label(x),'compare',x.id,'full dark'))))
+}
+function compare(old){
+  const c=g.pending
+  const delta=n=>n>0?'+'+n:String(n)
+  popup('<h2>替换对比</h2>'+card('原有 · '+role(old)+'<br>'+profile(old))+
+    card('新伙伴 · '+profile(c))+'<b>生命 '+delta(c.hp-old.hp)+'　攻击 '+delta(c.atk-old.atk)+'</b>'+
+    '<p>新伙伴继承原位置。放走 '+label(old)+'，返还 '+config.refund+' 小鱼干，无法撤销。</p>'+
+    row(btn('返回选择','pendingTag',pendingTag)+btn('确认替换','replace',old.id,'cta')))
+}
+function teamButton(){
+  return btn('一键上阵','autoTeam','','full cta',!squad.length&&!cats.some(g.idle))
 }
 function synergies(){
   const effects=[]
@@ -147,13 +179,13 @@ function synergies(){
 function roster(){
   const team=squad.map((c,i)=>card('<b>'+ (i+1)+'　'+label(c)+'</b>　'+stats(c)+skillInfo(c)+
     row(btn('前移','up',i,'',!i)+btn('下阵','out',i)))).join('')
-  return leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+synergies()+team+
-    '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。训练阿橘会让普通 / 中级街猫至少达到其血攻的 60% / 75%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
-    cats.filter(c=>!squad.includes(c)).map(c=>{
+  return leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
+    '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 60% / 75%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
+    '<h2>未上阵 · 天赋筛选</h2>'+tagged(cats.filter(c=>!squad.includes(c)),rosterTag,'rosterTag',c=>{
       const land=lands.find(l=>l.worker===c)
       return card(face(c)+'　<b>'+label(c)+' · '+c.grade+' '+g.count(c.name)+'/3</b><p>'+stats(c)+'</p>'+
         skillInfo(c)+(land?btn(land.name+' 经营中 · 去召回','go',2):row(btn('上阵','join',c.id,'dark',squad.length>=3)+btn('遣散 +'+config.refund,'drop',c.id))))
-    }).join('')+btn('去街头招募','go',0,'full')
+    })+btn('去街头招募','go',0,'full')
 }
 function skillInfo(c){
   const trait=c.talent? '<small class="trait">'+c.talent+' · '+config.talents[c.talent]+'</small>':''
@@ -166,7 +198,7 @@ function replayLabel(l){
   return wait>0?'练习 '+wait+'s':'复战 +'+g.payout(l,'fight',Date.now())
 }
 function territory(){
-  return regionBar()+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p><small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
+  return regionBar()+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p>'+teamButton()+'<small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
     lands.map((l,i)=>{
       if(l.region!==region)return ''
       const fixed=g.permanent(l)
@@ -200,7 +232,7 @@ function loadout(){
   const lines=[]
   if(ids.includes('revenge')&&!ids.includes('life'))lines.push('背水一战需要同时装备九条命。')
   if(ids.includes('feast')&&!ids.some(x=>['leech','chain'].includes(x)))lines.push('鲜血盛宴需要偷吃鱼干或乘胜追击提供治疗。')
-  return card('<h2>技能槽 '+ids.length+' / '+g.slots()+'</h2><small>每占领 3 块地盘增加 1 格，最多 6 格。觉醒随技能生效。点击已装备技能可卸下。</small>'+
+  return card('<h2>技能槽 '+ids.length+' / '+g.slots()+'</h2><small>初始 1 格，占领 3、6 块地盘各增加 1 格，最多 3 格。觉醒随技能生效。点击已装备技能可卸下。</small>'+
     '<div class="sockets">'+ids.map(id=>btn((hero.awake?.[id]?'★ ':'')+skillName(id),'remove',id,'dark')).join('')+
     '<span>空槽</span>'.repeat(g.slots()-ids.length)+'</div>'+lines.map(line=>'<small class="warn">'+line+'</small>').join(''))
 }
@@ -210,9 +242,9 @@ function wearButton(id){
 }
 let filter='全部'
 function growth(){
-  const choices=[['attack','攻击 +3'],['health','生命 +10']]
+  const gain=g.gains()
   return card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
-    row(choices.map(([key,title])=>btn(title+' · '+g.price(),'train',key,'',g.fish<g.price())).join('')))+
+    btn('升级 · '+g.price()+' 小鱼干　血 +'+gain.hp+' / 攻 +'+gain.atk,'train','','full cta',g.fish<g.price()))+
     loadout()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
     row(['全部','已学','可提升'].map(x=>btn(x,'filter',x,filter===x?'dark':'')).join(''))+
     (config.skills.map(skill=>{
@@ -289,9 +321,9 @@ function finish(settle,result,history='',retry='',report=''){
     recruit?btn('调整阵容','go',1,'cta'):retry
   popup('<h2>'+['落败','平局','胜利'][result+1]+' · +'+reward+' 小鱼干</h2>'+
     (notice?'<p>'+notice+'</p>':'')+
-    (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit):'')+
+    (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+peers(recruit):'')+
     '<p>余额 '+g.fish+' · '+(g.fish<g.price()?'升级还差 '+Number((g.price()-g.fish).toFixed(2)):'可以升级')+'</p>'+
-    report+(result!==1 && !report && !notice?.includes('以大欺小')?'<p>试试提升攻击、调整出场顺序，或换个对手。</p>':'')+
+    report+(result!==1 && !report && !notice?.includes('以大欺小')?'<p>试试升级阿橘、调整出场顺序，或换个对手。</p>':'')+
     row(btn('返回','close')+btn('成长','go',3)+next)+history)
 }
 function duel(i){
@@ -471,10 +503,14 @@ document.addEventListener('click',e=>{
       break
     case 'meet': return showMeet(i)
     case 'duel': return duel(i)
+    case 'autoTeam':g.formTeam();rosterTag='全部';break
+    case 'rosterTag':rosterTag=arg;break
+    case 'pendingTag':return decide(pendingSummary,arg)
+    case 'compare':return compare(c)
     case 'replace':
     case 'release':{
       const old=cmd==='replace'?c:null
-      if(!confirm('确认放走 '+label(old||g.pending)+'？无法撤销。'))return decide()
+      if(!old&&!confirm('确认放走 '+label(g.pending)+'？无法撤销。'))return decide(pendingSummary,pendingTag)
       if(!g.resolve(old))return decide()
       return render(1)
     }
@@ -491,7 +527,7 @@ document.addEventListener('click',e=>{
       break
     case 'assign':
       return popup('<h2>派往'+l.name+'</h2><p>每 10 秒自动入账。召回后才可上阵。</p>'+
-        (cats.filter(g.idle).map(cat=>btn(label(cat)+' · '+cat.talent+' · '+stats(cat),'work',i+','+cat.id,'full')).join('')||
+        (g.workers(l).map(({cat,fit})=>btn((fit?'★ 推荐 · ':'')+label(cat)+' · '+cat.talent+' · '+stats(cat),'work',i+','+cat.id,fit?'full dark':'full')).join('')||
         '<p>没有闲置小弟。可先去小弟页下阵。</p>')+btn('返回','close'))
     case 'work':{
       const [land,id]=arg.split(',').map(Number)
@@ -515,11 +551,7 @@ document.addEventListener('click',e=>{
           (t.next?'<small>下一级 · '+t.next+'</small>':'<b>已满级</b>')+(hero.equipped.includes(arg)?'<small>当前已装备</small>':wearButton(arg))+btn('收下','close','','full cta'))
       }
       break
-    case 'train':
-      if(g.train(arg)){
-        render()
-        return popup('<h2>升级成功</h2><p>阿橘 · '+stats(hero)+'</p>'+row(btn('继续成长','close')+btn('挑战地盘','go',2,'cta')))
-      }
+    case 'train':g.train();break
   }
   render()
 })

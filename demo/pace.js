@@ -11,7 +11,8 @@ function simulate(seed,minutes){
     for(const id of [...g.hero.equipped])g.remove(id)
     const plan=process.argv.includes('--defense')?['life','wall','king','punch','leech','rage','guard']:['punch','life','king','leech','rage','wind','guard']
     for(const id of plan)g.equip(id)
-    while(g.fish>=g.price())g.train(g.hero.level%2?'attack':'health')
+    while(g.fish>=g.price())g.train()
+    if(process.argv.includes("--auto"))g.formTeam()
   }
   for(let day=1;day<=30;day++)for(let session=0;session<2;session++){
     const data=JSON.parse(JSON.stringify(g.snapshot(now)))
