@@ -148,7 +148,7 @@ function album(){
       breeds.map(([name,color])=>row(face({color})+'<b>'+name+'</b><span>普通 '+mark('普通',name)+'　中级 '+mark('中级',name)+'</span>')).join('')+
       '<p>头领 · '+bosses.map(name=>name+mark('高级',name)).join('　')+'</p>')
   })
-  popup('<h2>猫咪图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+pages.join('')+btn('返回','close','','full dark'))
+  popup('<h2>猫小弟图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+pages.join('')+btn('返回','close','','full dark'))
 }
 const traitNames=Object.keys(config.talents)
 const traitType=name=>config.workTraits.includes(name)?'驻守':'战斗'
@@ -172,7 +172,7 @@ function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
     btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
-  return regionBar()+row(btn('猫咪图鉴 · '+Object.keys(g.records.album).length+'/39','album')+traitButton())+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
+  return regionBar()+row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39','album')+traitButton())+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>'+(lands[0].owned?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首占纸箱巷必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
