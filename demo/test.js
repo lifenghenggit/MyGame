@@ -744,24 +744,36 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   const queue=game.records.events
   assert.equal(queue.items.length,2)
   assert.equal(game.tickEvents(86400001),false)
-  assert.equal(game.playEvent(1,0,86400001).reward,3)
+  const hunt=game.startEvent(1,86399999)
+  assert.equal(new Set(hunt.targets).size,5)
+  assert.ok(game.playEvent(1,24,86400000).more)
+  assert.equal(game.playEvent(1,24,86400000),null)
+  assert.equal(hunt.end,86399999+7500)
+  for(const i of hunt.targets.slice(0,-1))assert.ok(game.playEvent(1,i,86400000).more)
+  assert.equal(game.playEvent(1,hunt.targets.at(-1),86400001).reward,3)
+  const timed=game.startEvent(2,86400002)
+  assert.equal(game.playEvent(2,timed.targets[0],timed.end).reward,1)
   assert.equal(game.playEvent(1,0),null)
   assert.equal(queue.next,86520001)
-  assert.equal(game.fish,3)
+  assert.equal(game.fish,4)
   const mouse=createGame(config,()=>.99)
   mouse.tickEvents(0)
   mouse.tickEvents(300000)
   const event=mouse.records.events.items[0]
   assert.equal(event.kind,'mouse')
-  assert.equal(mouse.playEvent(event.id,0),null)
-  assert.ok(mouse.playEvent(event.id,event.slot).more)
+  const shuffle=mouse.startEvent(event.id,300000)
+  assert.equal(mouse.playEvent(event.id,0,300100),null)
+  assert.equal(shuffle.moves.length,5)
+  const order=[0,1,2]
+  for(const [a,b] of shuffle.moves)[order[a],order[b]]=[order[b],order[a]]
   const back=createGame(config)
   back.restore(JSON.parse(JSON.stringify(mouse.snapshot(300000))),300000)
-  const e=back.records.events.items[0]
-  assert.equal(e.hits,1)
-  assert.ok(back.playEvent(e.id,e.slot).more)
-  assert.equal(back.playEvent(e.id,e.slot).reward,10)
-  assert.equal(back.playEvent(e.id,e.slot),null)
+  assert.deepEqual(back.startEvent(event.id,305000),shuffle)
+  assert.equal(back.playEvent(event.id,order.indexOf(event.slot),305000).reward,10)
+  assert.equal(back.playEvent(event.id,0,305000),null)
+  mouse.tickEvents(600000)
+  const miss=mouse.startEvent(2,600000)
+  assert.equal(mouse.playEvent(2,(miss.answer+1)%3,605000).reward,3)
   const box=createGame(config,()=>.5)
   box.tickEvents(0);box.tickEvents(300000)
   assert.equal(box.records.events.items[0].kind,'box')
@@ -773,10 +785,20 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   market.assign(market.lands[0],market.cats[0],0)
   market.tickEvents(0);market.tickEvents(300000)
   assert.equal(market.records.events.items[0].kind,'market')
-  assert.equal(market.playEvent(1,0).reward,4)
+  const sale=market.startEvent(1,300000)
+  assert.equal(sale.base,4)
+  assert.equal(market.playEvent(1,null,306000).reward,2)
   market.tickEvents(600000)
   market.lands[0].rate=100
-  assert.equal(market.playEvent(2,0).reward,Math.round(market.revenue(market.lands[0])*6))
+  const next=market.startEvent(2,600000)
+  assert.equal(next.base,Math.round(market.revenue(market.lands[0])*6))
+  next.targets.forEach((x,i)=>{
+    const now=600000+i*2000+x*20
+    assert.ok(market.playEvent(2,i,now).more)
+    assert.equal(market.playEvent(2,i,now),null)
+  })
+  assert.equal(market.playEvent(2,null,606000).reward,Math.round(next.base*1.25))
+  assert.equal(market.playEvent(2,null,606001),null)
   const legacy=createGame(config)
   legacy.restore(JSON.parse(JSON.stringify(city.snapshot(0))),0)
   for(const t of Object.keys(config.talents))legacy.records.traits[t]=true
@@ -787,7 +809,7 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   reload.restore(JSON.parse(JSON.stringify(legacy.snapshot(0))),0)
   assert.equal(reload.claimCollection('traits'),0)
   assert.equal(reload.claimCollection('album'),0)
-  console.log('v0.9.4.1 四种奇遇、计时、保存、图鉴与天赋补领、防重领通过')
+  console.log('v0.9.5.1 四种奇遇、计时、保存、图鉴与天赋补领、防重领通过')
 }
 
 // v0.9.5 收益、成长、区域和入侵提示独立处理

@@ -209,20 +209,136 @@ function collectionPanel(kind,received=0){
 function eventStrip(){
   const items=g.records.events.items
   const icons={fish:'🐟',box:'📦',mouse:'🐭',market:'🏮'}
-  return items.length?'<div class="surprises">'+items.map(e=>btn(icons[e.kind]+' '+config.encounters.types[e.kind][0]+' ›','event',e.id)).join('')+'</div>':
+  return items.length?'<div class="surprises">'+items.map(e=>btn(icons[e.kind]+' '+config.encounters.types[e.kind][0]+(e.game?' · 继续':'')+' ›','event',e.id)).join('')+'</div>':
     '<small>街头奇遇 · 每 2～5 分钟出现，最多保留 2 件</small>'
 }
+const mini=config.encounters
 function openEvent(id){
   const e=g.records.events.items.find(x=>x.id===id)
   if(!e)return
-  const [name,desc]=config.encounters.types[e.kind]
-  const action=(label,i)=>btn(label,'playEvent',id+','+i,'cta')
-  let actions=action(e.kind==='market'?'收下分红':'捡起来',0)
-  if(e.kind==='box')actions=[0,1,2].map(i=>action('📦 '+(i+1),i)).join('')
-  if(e.kind==='mouse')actions=[0,1,2].map(i=>action(i===e.slot?'🐭 抓住':'📦',i)).join('')
-  popup('<h2>'+name+'</h2><p>'+desc+'</p>'+
-    (e.kind==='mouse'?'<b>已抓住 '+e.hits+' / '+config.encounters.mouseHits+' 次</b>':'')+
-    row(actions)+btn('稍后再来','close','','full'))
+  if(e.game)return runEvent(id)
+  const [name,desc]=mini.types[e.kind]
+  const guide={
+    fish:mini.hunt.limit/1000+' 秒内找出 '+mini.hunt.count+' 条，点错扣 '+mini.hunt.penalty/1000+' 秒。',
+    mouse:'展示后交换 '+mini.shuffle.steps+' 次，认准位置再选。',
+    market:mini.sale.rounds+' 轮，每轮拍铃一次。收益为全城约一分钟驻守收入的 50%～125%，基准至少 4 条。'
+  }
+  const actions=e.kind==='box'?row([0,1,2].map(i=>btn('📦 '+(i+1),'playEvent',id+','+i,'cta')).join('')):
+    '<div class="preview">'+guide[e.kind]+'</div><small>每件奇遇只结算一次，离开后计时继续。失误也有保底。</small>'+
+    btn('开始挑战','startEvent',id,'full cta')
+  popup('<h2>'+name+'</h2><p>'+desc+'</p>'+actions+btn('稍后再来','close','','full'))
+}
+function eventResult(result){
+  render()
+  popup('<h2>街头奇遇 · +'+result.reward+' 小鱼干</h2>'+
+    (result.message?'<p>'+result.message+'</p>':'')+'<p>余额 '+g.fish+'</p>'+btn('返回街头','close','','full cta'))
+}
+function fishIcon(whole){
+  return '<svg viewBox="0 0 44 32" aria-hidden="true" fill="'+(whole?'#ffbd43':'#fffdf4')+
+    '" stroke="'+(whole?'#8a470d':'#586f6b')+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">'+
+    '<path d="M11 16 3 8v16z"/>'+
+    (whole?'<path d="M10 16Q25 -4 41 16Q25 36 10 16Z"/><path d="M30 8Q24 16 30 24" fill="none"/>':
+    '<path d="M11 16H32M15 16l4 -7M15 16l4 7M22 16l4 -7M22 16l4 7" fill="none"/><path d="M30 8Q38 9 41 16Q38 23 30 24Z"/>')+
+    '<circle cx="35" cy="15" r="1.2" fill="#263830"/></svg>'
+}
+function runEvent(id){
+  const e=g.records.events.items.find(x=>x.id===id)
+  const game=g.startEvent(id)
+  if(!game)return
+  save()
+  popup('<h2>'+mini.types[e.kind][0]+'</h2><div id="challenge"></div>'+btn('暂时离开 · 继续计时','close','','full'))
+  const area=$('#challenge')
+  let finished=false
+  function act(choice){
+    if(finished||!modal.open||!area.isConnected)return
+    const result=g.playEvent(id,choice)
+    if(!result)return
+    if(result.more){save();draw(g.eventFrame(e,Date.now()));return}
+    finished=true
+    eventResult(result)
+  }
+  const draw=e.kind==='mouse'?shuffleBoard(area,e,act):e.kind==='fish'?huntBoard(area,game,act):saleBoard(area,game,act)
+  function frame(){
+    if(finished||!modal.open||!area.isConnected)return
+    draw(g.eventFrame(e,Date.now()))
+    if(!finished)requestAnimationFrame(frame)
+  }
+  frame()
+}
+function shuffleBoard(area,e,act){
+  area.innerHTML='<b></b><div class="crates"></div><div class="row guesses"></div>'
+  const crates=area.querySelector('.crates'),label=area.querySelector('b')
+  const boxes=[0,1,2].map(()=>{
+    const box=document.createElement('span')
+    crates.append(box)
+    return box
+  })
+  const guesses=boxes.map((_,i)=>{
+    const button=document.createElement('button')
+    button.textContent=(i+1)+' 号'
+    button.onclick=()=>act(i)
+    area.querySelector('.guesses').append(button)
+    return button
+  })
+  return ({show,step,ready})=>{
+    label.textContent=show?'记住小鱼干的位置':ready?'猜一猜，鱼干在哪个盒子？':'盯紧盒子…'
+    const order=[0,1,2]
+    for(const [a,b] of e.game.moves.slice(0,Math.max(0,Math.floor(step)))){
+      ;[order[a],order[b]]=[order[b],order[a]]
+    }
+    const [a,b]=e.game.moves[Math.floor(step)]||[]
+    const t=step-Math.floor(step)
+    order.forEach((box,i)=>{
+      const el=boxes[box],to=i===a?b:i===b?a:i
+      const x=i+(to-i)*(.5-.5*Math.cos(t*Math.PI))
+      const y=(i===a?-1:i===b?1:0)*Math.sin(t*Math.PI)*34
+      el.style.transform='translate('+x*100+'%,'+y+'px)'
+      el.style.zIndex=i===a?2:1
+      el.classList.toggle('revealed',show&&box===e.slot)
+      guesses[i].disabled=!ready
+    })
+  }
+}
+function huntBoard(area,game,act){
+  area.innerHTML='<div class="row"><b></b><span></span></div><progress max="'+mini.hunt.limit+'"></progress><div class="bones"></div>'
+  const cells=Array.from({length:mini.hunt.cells},(_,i)=>{
+    const button=document.createElement('button'),whole=game.targets.includes(i)
+    button.innerHTML=fishIcon(whole)
+    button.setAttribute('aria-label',whole?'小鱼干':'鱼骨')
+    button.onclick=()=>act(i)
+    area.querySelector('.bones').append(button)
+    return button
+  })
+  return ({left,found})=>{
+    if(!left)return act(null)
+    area.querySelector('b').textContent='已找到 '+found+' / '+game.targets.length
+    area.querySelector('span').textContent=(left/1000).toFixed(1)+' 秒'
+    area.querySelector('progress').value=left
+    for(const i of game.picked)if(!cells[i].disabled){
+      cells[i].disabled=true
+      cells[i].textContent=game.targets.includes(i)?'✓':'−'+mini.hunt.penalty/1000
+    }
+  }
+}
+function saleBoard(area,game,act){
+  const {rounds,hit,perfect}=mini.sale
+  area.innerHTML='<div class="row"><b></b><small>基准 '+game.base+' 条</small></div>'+
+    '<div class="saleTrack"><div class="hitZone"></div><div class="goldZone"></div><i></i></div>'+
+    '<div class="row results"></div><button class="full cta">拍铃成交</button>'
+  const button=area.querySelector('button')
+  const center=(selector,x,width)=>{const el=area.querySelector(selector);el.style.left=(x-width)+'%';el.style.width=2*width+'%'}
+  return ({round,pos,done})=>{
+    if(done)return act(null)
+    area.querySelector('b').textContent='第 '+(round+1)+' / '+rounds+' 单'
+    center('.hitZone',game.targets[round],hit)
+    center('.goldZone',game.targets[round],perfect)
+    area.querySelector('i').style.left=pos+'%'
+    const mark=game.scores[round]
+    button.disabled=mark!=null
+    button.textContent=mark==null?'拍铃成交':['错过了','成交！','完美成交！'][mark]
+    button.onclick=()=>act(round)
+    area.querySelector('.results').textContent=game.targets.map((_,i)=>['错过','成交','完美'][game.scores[i]]||(i<round?'错过':'待拍')).join('　·　')
+  }
 }
 function readBook(kind){
   const fresh=g.bookHint(kind).fresh
@@ -653,12 +769,12 @@ document.addEventListener('click',e=>{
       return $(selector)?.closest('.card')?.scrollIntoView({block:'center'})
     }
     case 'event':return openEvent(i)
+    case 'startEvent':return runEvent(i)
     case 'playEvent':{
       const [id,choice]=arg.split(',').map(Number)
       const result=g.playEvent(id,choice)
-      if(!result||result.more){save();return openEvent(id)}
-      render()
-      return popup('<h2>街头奇遇 · +'+result.reward+' 小鱼干</h2><p>余额 '+g.fish+'</p>'+btn('返回街头','close','','full cta'))
+      if(result)return eventResult(result)
+      return render()
     }
     case 'collection':{
       const amount=g.claimCollection(arg)

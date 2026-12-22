@@ -121,12 +121,15 @@ const config = {
   monarch:{name:'初代猫王',hp:2950,atk:440,color:'#eac45a'},
   offline:{hours:8,rate:.5,decay:.25},bossFloor:85,bossStep:3,
   encounters:{
-    minMs:120000,maxMs:300000,limit:2,marketTicks:6,mouseHits:3,
+    minMs:120000,maxMs:300000,limit:2,marketTicks:6,
+    hunt:{cells:25,count:5,limit:8000,penalty:500},
+    shuffle:{show:1300,cover:350,steps:5,step:440},
+    sale:{rounds:3,roundMs:2000,hit:12,perfect:5},
     types:{
-      fish:['掉落的小鱼干','在巷口捡到一袋小鱼干。',3,5],
+      fish:['掉落的小鱼干','鱼干掉进了鱼骨堆。找出有完整鱼身的金色小鱼干。',3,5],
       box:['神秘纸箱','鱼摊老板留下三个纸箱，挑一个带走。',2,9],
-      mouse:['偷鱼干的老鼠','找出藏在纸箱里的老鼠，追回小鱼干。',6,10],
-      market:['鱼市赶集','按当前全城驻守收入额外结算 1 分钟，最少 4 条。',4,4]
+      mouse:['老鼠藏鱼干','记住藏鱼干的盒子，盯紧它！等盒子停止交换后猜一次。',6,10],
+      market:['鱼摊抢鲜','光标经过绿色成交区时拍铃，越靠近金色中心，成交价越高。',4,4]
     }
   },
   collection:{

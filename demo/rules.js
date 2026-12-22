@@ -307,30 +307,94 @@ function createGame(cfg, random=Math.random) {
       const kind=types[draw(0,types.length-1)]
       const [,,low,high]=events.types[kind]
       const rewards=Array.from({length:kind==='box'?3:1},()=>draw(low,high))
-      queue.items.push({id:++queue.serial,kind,rewards,hits:0,slot:draw(0,2)})
+      queue.items.push({id:++queue.serial,kind,rewards,slot:draw(0,2)})
       queue.next+=draw(events.minMs,events.maxMs)
     }
     return queue.items.length!==before
+  }
+  function startEvent(id,now=Date.now()){
+    const e=records.events?.items.find(x=>x.id===id)
+    if(!e||state.pending||e.kind==='box')return null
+    if(e.game)return e.game
+    const game=e.game={start:now}
+    if(e.kind==='mouse'){
+      game.moves=[]
+      let at=e.slot
+      for(let i=0;i<events.shuffle.steps;i++){
+        const a=i===0||random()<.6?at:draw(0,2)
+        const b=(a+draw(1,2))%3
+        game.moves.push([a,b])
+        if(at===a)at=b
+        else if(at===b)at=a
+      }
+      game.answer=at
+    }else if(e.kind==='fish'){
+      const cells=Array.from({length:events.hunt.cells},(_,i)=>i)
+      game.targets=Array.from({length:events.hunt.count},()=>cells.splice(draw(0,cells.length-1),1)[0])
+      game.picked=[]
+      game.end=now+events.hunt.limit
+    }else{
+      game.targets=Array.from({length:events.sale.rounds},()=>draw(30,80))
+      game.scores=[]
+      game.base=Math.max(e.rewards[0],Math.round(lands.reduce((n,l)=>n+revenue(l),0)*events.marketTicks))
+    }
+    return game
+  }
+  function eventFrame(e,now){
+    const game=e.game, elapsed=Math.max(0,now-game.start)
+    const {shuffle,sale}=events
+    if(e.kind==='mouse'){
+      const step=(elapsed-shuffle.show-shuffle.cover)/shuffle.step
+      return {show:elapsed<shuffle.show,step,ready:step>=game.moves.length}
+    }
+    if(e.kind==='fish')return {left:Math.max(0,game.end-now),found:game.picked.filter(i=>game.targets.includes(i)).length}
+    const round=Math.floor(elapsed/sale.roundMs)
+    return {round,pos:100*(elapsed%sale.roundMs)/sale.roundMs,done:round>=sale.rounds}
   }
   function playEvent(id,choice,now=Date.now()){
     const queue=records.events
     const event=queue?.items.find(e=>e.id===id)
     if(!event||state.pending)return null
-    const {kind,rewards}=event
-    if(kind==='mouse'){
-      if(choice!==event.slot)return null
-      if(++event.hits<events.mouseHits){
-        event.slot=(event.slot+draw(1,2))%3
-        return {more:true}
+    const {kind,rewards,game}=event
+    let reward=rewards[0],message=''
+    if(kind==='box'){
+      if(!Number.isInteger(choice)||!rewards[choice])return null
+      reward=rewards[choice]
+    }else{
+      if(!game||now<game.start)return null
+      const f=eventFrame(event,now)
+      if(kind==='mouse'){
+        if(!f.ready||![0,1,2].includes(choice))return null
+        const correct=choice===game.answer
+        message=(correct?'猜对了！':'猜错了。')+'鱼干在 '+(game.answer+1)+' 号盒子。'
+        if(!correct)reward=Math.floor(reward/3)
+      }else if(kind==='fish'){
+        if(f.left>0){
+          if(!Number.isInteger(choice)||choice<0||choice>=events.hunt.cells||game.picked.includes(choice))return null
+          game.picked.push(choice)
+          if(!game.targets.includes(choice))game.end-=events.hunt.penalty
+        }
+        const {left,found}=eventFrame(event,now)
+        if(left>0&&found<game.targets.length)return {more:true}
+        message=(found===game.targets.length?'全部找到！':'时间到！')+'找到了 '+found+' / '+game.targets.length+' 条。'
+        reward=Math.max(1,Math.floor(reward*found/game.targets.length))
+      }else{
+        if(!f.done){
+          if(choice!==f.round||game.scores[f.round]!=null)return null
+          const gap=Math.abs(f.pos-game.targets[f.round])
+          game.scores[f.round]=gap<=events.sale.perfect?2:gap<=events.sale.hit?1:0
+          return {more:true}
+        }
+        const hits=game.scores.filter(n=>n>0).length
+        const perfect=game.scores.filter(n=>n===2).length
+        message='成交 '+hits+' / '+events.sale.rounds+' 单，其中完美 '+perfect+' 单。'
+        reward=Math.round(game.base*(.5+(hits*.5+perfect*.25)/events.sale.rounds))
       }
     }
-    let reward=rewards[kind==='box'?choice:0]
-    if(!Number.isFinite(reward))return null
-    if(kind==='market')reward=Math.max(reward,Math.round(lands.reduce((n,l)=>n+revenue(l),0)*events.marketTicks))
     if(queue.items.length===events.limit)queue.next=now+draw(events.minMs,events.maxMs)
     queue.items.splice(queue.items.indexOf(event),1)
     state.fish=Math.round((state.fish+reward)*100)/100
-    return {reward}
+    return {reward,message}
   }
   function candidates(){
     const c=state.pending
@@ -794,7 +858,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

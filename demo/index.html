@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · v0.9.5</title>
+<title>猫街 King · v0.9.5.1</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -69,8 +69,22 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 #tips{font-size:13px;padding:5px 9px;margin-right:6px}
 #tipsHelp .row{justify-content:flex-start;gap:10px;padding:5px}
 #tipsHelp .dot{flex-shrink:0}
+
+#challenge{padding:12px;background:#eaf1ea;border-radius:14px;text-align:center}
+.crates{position:relative;height:158px}
+.crates span{position:absolute;top:49px;left:0;width:33.333%;height:60px;display:grid;place-items:center}
+.crates span::before{content:"";width:82%;height:54px;border-radius:7px;border:2px solid #704125;background:linear-gradient(90deg,transparent 39%,#f5d39a 39% 61%,transparent 61%),linear-gradient(#f5ba6e 28%,#754c2c 28% 33%,#cf8845 33%)}
+.crates .revealed::after{content:"🐟";position:absolute;top:-37px;font-size:28px}
+.bones{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
+.bones button{padding:2px;min-width:0;aspect-ratio:1;border-color:#b0c7bd;display:grid;place-items:center}
+.bones svg{width:100%;display:block;pointer-events:none}
+.bones button:nth-child(3n) svg{transform:rotate(-32deg)}.bones button:nth-child(4n) svg{transform:rotate(24deg)}
+.saleTrack{position:relative;background:#c2d1ce;height:32px;margin:24px 4px 18px;border-radius:8px}
+.saleTrack>*{position:absolute;height:100%}.hitZone{background:#299675}.goldZone{background:#ffcb46}
+.saleTrack i{top:-6px;height:44px;width:5px;transform:translateX(-50%);background:#172d2a;box-shadow:0 0 0 2px white;border-radius:3px}
+.results{justify-content:center;font-size:14px;margin-bottom:10px}
 </style>
-<header><h1>猫街 <i>King</i></h1><small>v0.9.5</small><span id="money"></span></header>
+<header><h1>猫街 <i>King</i></h1><small>v0.9.5.1</small><span id="money"></span></header>
 <div id="guide"></div>
 <button class="full cta" id="offline" data-cmd="offline" disabled>暂无离线收益</button>
 <button class="full" id="throne" data-cmd="throne">猫王殿</button>
@@ -78,5 +92,5 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 <main></main>
 <footer><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <dialog></dialog>
-<script src="config.js?v=95"></script><script src="rules.js?v=95"></script><script src="app.js?v=95"></script>
+<script src="config.js?v=951"></script><script src="rules.js?v=951"></script><script src="app.js?v=951"></script>
 </html>

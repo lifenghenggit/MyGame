@@ -12,8 +12,17 @@ function simulate(seed,minutes,totals){
     source='extras'
     g.tickEvents(now)
     for(const event of [...g.records.events.items]){
-      // 选第一个纸箱，抓老鼠时每次点中。
-      while(g.playEvent(event.id,event.kind==='mouse'?event.slot:0,now)?.more){}
+      // 模拟全中，计时小游戏在本次采样时刻结束。
+      const {hunt,sale}=config.encounters
+      const start=now-10000
+      const game=g.startEvent(event.id,start)
+      if(event.kind==='box')g.playEvent(event.id,0,now)
+      if(event.kind==='mouse')g.playEvent(event.id,game.answer,now)
+      if(event.kind==='fish')game.targets.forEach(i=>g.playEvent(event.id,i,start+hunt.limit-1))
+      if(event.kind==='market'){
+        game.targets.forEach((target,i)=>g.playEvent(event.id,i,start+Math.round((i+target/100)*sale.roundMs)))
+        g.playEvent(event.id,null,now)
+      }
     }
     for(const key of ['album','traits'])g.claimCollection(key)
     source='other'
