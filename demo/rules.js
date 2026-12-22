@@ -242,6 +242,62 @@ function createGame(cfg, random=Math.random) {
     state.fish=Math.round((state.fish+task.fish)*100)/100
     return task
   }
+  function collection(kind){
+    const {each,goals}=cfg.collection[kind]
+    const keys=Object.keys(records[kind]).filter(key=>records[kind][key])
+    const milestones=goals.map(([name,group,need,fish])=>{
+      const value=group==='all'?keys.length:keys.filter(k=>k.startsWith(group)).length
+      return {name,value,need,fish,done:value>=need}
+    })
+    const total=keys.length*each+milestones.reduce((n,m)=>n+(m.done?m.fish:0),0)
+    const paid=records.collected?.[kind]||0
+    return {each,milestones,total,paid,due:Math.max(0,total-paid)}
+  }
+  function claimCollection(kind){
+    if(!['album','traits'].includes(kind)||state.pending)return 0
+    const {due,total}=collection(kind)
+    if(!due)return 0
+    records.collected??={}
+    records.collected[kind]=total
+    state.fish=Math.round((state.fish+due)*100)/100
+    return due
+  }
+  // 全城共用队列，与街猫批次、单挑和离线收益分开结算。
+  const events=cfg.encounters
+  const draw=(low,high)=>low+Math.floor(random()*(high-low+1))
+  function tickEvents(now){
+    const queue=records.events??={items:[],serial:0,next:now+draw(events.minMs,events.maxMs)}
+    const before=queue.items.length
+    while(queue.items.length<events.limit && now>=queue.next){
+      const types=Object.keys(events.types).filter(k=>k!=='market'||lands.some(l=>l.worker))
+      const kind=types[draw(0,types.length-1)]
+      const [,,low,high]=events.types[kind]
+      const rewards=Array.from({length:kind==='box'?3:1},()=>draw(low,high))
+      queue.items.push({id:++queue.serial,kind,rewards,hits:0,slot:draw(0,2)})
+      queue.next+=draw(events.minMs,events.maxMs)
+    }
+    return queue.items.length!==before
+  }
+  function playEvent(id,choice,now=Date.now()){
+    const queue=records.events
+    const event=queue?.items.find(e=>e.id===id)
+    if(!event||state.pending)return null
+    const {kind,rewards}=event
+    if(kind==='mouse'){
+      if(choice!==event.slot)return null
+      if(++event.hits<events.mouseHits){
+        event.slot=(event.slot+draw(1,2))%3
+        return {more:true}
+      }
+    }
+    let reward=rewards[kind==='box'?choice:0]
+    if(!Number.isFinite(reward))return null
+    if(kind==='market')reward=Math.max(reward,Math.round(lands.reduce((n,l)=>n+revenue(l),0)*events.marketTicks))
+    if(queue.items.length===events.limit)queue.next=now+draw(events.minMs,events.maxMs)
+    queue.items.splice(queue.items.indexOf(event),1)
+    state.fish=Math.round((state.fish+reward)*100)/100
+    return {reward}
+  }
   function candidates(){
     const c=state.pending
     if(!c)return []
@@ -699,7 +755,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{collection,claimCollection,tickEvents,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

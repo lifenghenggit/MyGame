@@ -120,6 +120,23 @@ const config = {
   },
   monarch:{name:'初代猫王',hp:2950,atk:440,color:'#eac45a'},
   offline:{hours:8,rate:.5,decay:.25},bossFloor:85,bossStep:3,
+  encounters:{
+    minMs:120000,maxMs:300000,limit:2,marketTicks:6,mouseHits:3,
+    types:{
+      fish:['掉落的小鱼干','在巷口捡到一袋小鱼干。',3,5],
+      box:['神秘纸箱','鱼摊老板留下三个纸箱，挑一个带走。',2,9],
+      mouse:['偷鱼干的老鼠','找出藏在纸箱里的老鼠，追回小鱼干。',6,10],
+      market:['鱼市赶集','按当前全城驻守收入额外结算 1 分钟，最少 4 条。',4,4]
+    }
+  },
+  collection:{
+    album:{each:2,goals:[
+      ['累计点亮','all',5,6],['累计点亮','all',10,10],
+      ['普通猫小弟','普通',15,24],['中级猫小弟','中级',15,48],
+      ['高级头领','高级',9,60],['全图鉴','all',39,100]
+    ]},
+    traits:{each:2,goals:[['天赋收集','all',5,6],['全部天赋','all',11,20]]}
+  },
   economy:{incomeFactor:0.1,base:8,step:2,curve:0.36,first:[16,28,44,80,100,120,180,220,300],rank:[12,20,32,40,50,60,80,100,120],replay:[2,4,6,8,10,12,14,16,18],
     cooldown:30000,street:8,loss:2,raid:24,crown:100},
   cap:3, refund:4, raidDrop:.05, dailyDrop:.2, pity:5, dailyPower:1.6, maxRank:5, raidMin:10, raidMax:20, adMs:3000, modes:["反应出爪","时机对拳","鱼干拔河","猫猫猜拳"],

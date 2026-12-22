@@ -123,7 +123,7 @@ function render(next=page){
   balance()
   $('#guide').innerHTML=taskGuide()
   $('#throne').textContent=g.records.solo?'♛ 一猫镇全城 · 已征服':g.records.crowned?'♛ 猫街 King · 单猫挑战':'♛ 挑战猫王 · 最佳伤害 '+g.records.best+' / '+config.monarch.hp
-  $('nav').innerHTML=tabs.map((n,i)=>btn(n,'go',i,i===page?'active':'')).join('')
+  $('nav').innerHTML=tabs.map((n,i)=>btn(i===0&&page!==0&&g.records.events.items.length?'街头 ✦':n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
   for(const el of document.querySelectorAll('details[data-preview]'))el.open=open.includes(el.dataset.preview)
 }
@@ -138,7 +138,39 @@ function regionBar(){
     return btn(name+'<br>'+info,'region',i,region===i?'dark':'',!g.unlocked(i))
   }).join(''))+'<small>占齐本区 3 块地盘即可开放下一区，无需立威满级。</small>'
 }
-function album(){
+function prizeLabel(kind){
+  const due=g.collection(kind).due
+  return due&&!g.pending?'<br><span class="bonus">可领 '+due+' 条</span>':''
+}
+function collectionPanel(kind,received=0){
+  const {each,milestones,due,paid}=g.collection(kind)
+  const complete=kind==='album'&&milestones.every(m=>m.done)
+  return (received?'<p class="preview" role="status">已领取 '+received+' 条小鱼干</p>':'')+
+    (complete?'<div class="royal">★ 全图鉴称号 · 猫街收藏家</div>':'')+
+    (due&&!g.pending?btn('一键领取 · '+due+' 小鱼干','collection',kind,'full cta'):'')+
+    '<details><summary>每新点亮一项 +'+each+' · 额外奖励</summary>'+
+    milestones.map(m=>row('<span>'+(m.done?'✓ ':'○ ')+m.name+' '+m.value+'/'+m.need+'</span><b>+'+m.fish+'</b>')).join('')+
+    '<small>已领取 '+paid+' 条。重复收服不重复奖励。'+(kind==='album'?'集齐 39 项解锁称号「猫街收藏家」。':'')+'</small></details>'
+}
+function eventStrip(){
+  const items=g.records.events.items
+  const icons={fish:'🐟',box:'📦',mouse:'🐭',market:'🏮'}
+  return items.length?'<div class="surprises">'+items.map(e=>btn(icons[e.kind]+' '+config.encounters.types[e.kind][0]+' ›','event',e.id)).join('')+'</div>':
+    '<small>街头奇遇 · 每 2～5 分钟出现，最多保留 2 件</small>'
+}
+function openEvent(id){
+  const e=g.records.events.items.find(x=>x.id===id)
+  if(!e)return
+  const [name,desc]=config.encounters.types[e.kind]
+  const action=(label,i)=>btn(label,'playEvent',id+','+i,'cta')
+  let actions=action(e.kind==='market'?'收下分红':'捡起来',0)
+  if(e.kind==='box')actions=[0,1,2].map(i=>action('📦 '+(i+1),i)).join('')
+  if(e.kind==='mouse')actions=[0,1,2].map(i=>action(i===e.slot?'🐭 抓住':'📦',i)).join('')
+  popup('<h2>'+name+'</h2><p>'+desc+'</p>'+
+    (e.kind==='mouse'?'<b>已抓住 '+e.hits+' / '+config.encounters.mouseHits+' 次</b>':'')+
+    row(actions)+btn('稍后再来','close','','full'))
+}
+function album(received=0){
   const seen=g.records.album
   const mark=(quality,name)=>seen[quality+name]?'✓':'○'
   const pages=[config.breeds,...config.visitors].map((breeds,i)=>{
@@ -149,13 +181,13 @@ function album(){
       breeds.map(([name,color])=>row(face({color})+'<b>'+name+'</b><span>普通 '+mark('普通',name)+'　中级 '+mark('中级',name)+'</span>')).join('')+
       '<p>头领 · '+bosses.map(name=>name+mark('高级',name)).join('　')+'</p>')
   })
-  popup('<h2>猫小弟图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+pages.join('')+btn('返回','close','','full dark'))
+  popup('<h2>猫小弟图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+collectionPanel('album',received)+pages.join('')+btn('返回','close','','full dark'))
 }
 const traitNames=Object.keys(config.talents)
 const traitType=name=>config.workTraits.includes(name)?'驻守':'战斗'
 const traitCount=(names=traitNames)=>names.filter(name=>g.records.traits[name]).length+'/'+names.length
-const traitButton=()=>btn('天赋说明 · '+traitCount(),'traits','','full')
-function showTraits(){
+const traitButton=()=>btn('天赋说明 · '+traitCount()+prizeLabel('traits'),'traits','','full')
+function showTraits(received=0){
   const groups=['战斗','驻守'].map(type=>{
     const names=traitNames.filter(name=>traitType(name)===type)
     return '<h3>'+type+'天赋 · '+traitCount(names)+'</h3>'+names.map(name=>{
@@ -166,14 +198,14 @@ function showTraits(){
     }).join('')
   })
   popup(row('<h2>天赋说明 · '+traitCount()+'</h2>'+btn('返回',g.pending?'pendingTag':'close',pendingTag))+
-    '<small>收服即点亮，放走或遣散后仍保留记录。</small>'+groups.join('')+
+    '<small>收服即点亮，放走或遣散后仍保留记录。</small>'+collectionPanel('traits',received)+groups.join('')+
     btn('返回',g.pending?'pendingTag':'close',pendingTag,'full dark'))
 }
 function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>已收服 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
     btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
-  return regionBar()+row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39','album')+traitButton())+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
+  return regionBar()+row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39'+prizeLabel('album'),'album')+traitButton())+'<div id="events">'+eventStrip()+'</div>'+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>'+(g.firstMediumDue()?'首只中级猫保底中':g.batchesLeft(region)!==null?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首次占地必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
@@ -536,6 +568,19 @@ document.addEventListener('click',e=>{
   const i=Number(arg), c=cats.find(cat=>cat.id===i), l=lands[i]
   modal.close()
   switch(cmd){
+    case 'event':return openEvent(i)
+    case 'playEvent':{
+      const [id,choice]=arg.split(',').map(Number)
+      const result=g.playEvent(id,choice)
+      if(!result||result.more){save();return openEvent(id)}
+      render()
+      return popup('<h2>街头奇遇 · +'+result.reward+' 小鱼干</h2><p>余额 '+g.fish+'</p>'+btn('返回街头','close','','full cta'))
+    }
+    case 'collection':{
+      const amount=g.claimCollection(arg)
+      render()
+      return arg==='album'?album(amount):showTraits(amount)
+    }
     case 'traits':return showTraits()
     case 'album':return album()
     case 'region':switchRegion(i);return render()
@@ -627,6 +672,7 @@ function resume(){
   if(hiddenAt===null)return
   g.offline(hiddenAt,Date.now())
   hiddenAt=null
+  g.tickEvents(Date.now())
   returnNotice=!!g.bank
   render()
   if(returnNotice)showOffline()
@@ -638,6 +684,11 @@ setInterval(()=>{
   if(hiddenAt!==null)return
   if(returnNotice)showOffline()
   const before=g.fish, now=Date.now()
+  if(g.tickEvents(now)){
+    save()
+    if($('#events'))$('#events').innerHTML=eventStrip()
+    else $('nav [data-arg="0"]').textContent='街头 ✦'
+  }
   if(page===2)document.querySelectorAll('main [data-cmd="fight"]').forEach(b=>{
     const l=lands[Number(b.dataset.arg)]
     if(l.owned)b.textContent=replayLabel(l)
@@ -660,6 +711,7 @@ setInterval(()=>{
   }
   if($('#seconds')) $('#seconds').textContent=countdown(now)
 },500)
+g.tickEvents(Date.now())
 render()
 if(g.pending)decide()
 else if(returnNotice)showOffline()

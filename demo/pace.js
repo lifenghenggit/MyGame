@@ -1,10 +1,24 @@
 // 每天两次，每次十分钟。模拟每批征服五只、保留首发，按地盘顺序尝试推进。
 const config=require('./config')
 const {createGame,battle}=require('./rules')
-function simulate(seed,minutes){
+const reportIncome=process.argv.includes('--income')
+function simulate(seed,minutes,totals){
   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32)
   let g=createGame(config,rng),now=0
   const marks=[]
+  let source='other'
+  function collectExtras(){
+    if(!reportIncome)return
+    source='extras'
+    g.tickEvents(now)
+    for(const event of [...g.records.events.items]){
+      // 选第一个纸箱，抓老鼠时每次点中。
+      while(g.playEvent(event.id,event.kind==='mouse'?event.slot:0,now)?.more){}
+    }
+    for(const key of ['album','traits'])g.claimCollection(key)
+    source='other'
+    for(const t of g.missions())if(!t.claimed&&!g.claimTask(t.id))break
+  }
   function learn(){
     for(const [id] of config.skills)while(g.unlock(id)){}
     for(const id of Object.keys(config.awaken))g.awaken(id)
@@ -19,7 +33,17 @@ function simulate(seed,minutes){
     now+=43200000-minutes*60000
     g=createGame(config,rng)
     g.restore(data,now)
+    if(reportIncome){
+      // 在模拟器中记录入账，消费不抵扣各渠道产出。
+      let balance=g.fish
+      Object.defineProperty(g,'fish',{
+        get(){return balance},
+        set(v){if(v>balance)totals[source]+=v-balance;balance=v}
+      })
+      source='work'
+    }
     g.claim(process.argv.includes("--double"))
+    collectExtras()
     const batch=g.streetBatch(g.unlocked(2)?2:g.unlocked(1)?1:0)
     for(const cat of batch){
       g.encounter(cat)(1,now)
@@ -28,7 +52,9 @@ function simulate(seed,minutes){
     }
     for(let t=0;t<=minutes;t++){
       if(t)now+=60000
+      source='work'
       g.collect(now)
+      collectExtras()
       if(t%5 && t!==minutes)continue
       learn()
       for(const [i,l] of g.lands.entries()){
@@ -52,8 +78,10 @@ function simulate(seed,minutes){
   }
   return marks
 }
-for(const minutes of [5,10,15]){
-  const runs=Array.from({length:50},(_,i)=>simulate(i+1,minutes))
+for(const minutes of reportIncome?[10]:[5,10,15]){
+  const totals={work:0,extras:0,other:0}
+  const runs=Array.from({length:50},(_,i)=>simulate(i+1,minutes,totals))
+  if(reportIncome)console.log("累计经营、奇遇与收集、其他",totals)
   console.log(minutes*2+' 分钟/日', [0,2,5,8,9].map(i=>{
     const days=runs.map(m=>m[i]||31).sort((a,b)=>a-b)
     return [days[0],days[24],days[49]]
