@@ -44,27 +44,74 @@ function balance(){
   button.textContent=g.bank?'领取离线收益 · '+offlineTotal()/100+' 小鱼干':'暂无离线收益'
   $('#money').textContent='小鱼干 '+g.fish
 }
-function goal(){
-  if(!lands[0].owned){
-    if(cats.length<3)return '街头征服普通猫，集齐 3 只小弟（'+cats.length+'/3）。'
-    if(squad.length<3)return '去「小弟」上阵 3 只，满编才能打赢肥彪。'
-    return '满编！去「地盘」赢下纸箱巷，必出 1 只中级猫。'
+const chapterName=t=>(t.chapter===6?'终章':'第'+(t.chapter+1)+'章')+' · '+t.title
+const prize=t=>t.fish+' 小鱼干'+(t.medal?' ＋「'+t.medal+'」纪念章':'')
+function taskGuide(){
+  const task=g.missions().find(t=>!t.claimed)
+  const capacity='统治力 '+cats.length+'/'+g.authority().limit
+  if(!task)return row('<b>天下无敌 · 主线已完成</b>'+btn('纪念章 7/7','chapters'))+'<small>'+capacity+'</small>'
+  const hint=task.to==='work'&&!cats.some(g.idle)?'先下阵或收服一只猫，再到地盘派遣':task.hint
+  return row(btn(chapterName(task)+'　'+(task.index+1)+'/'+task.size+' ›','chapters','','chapter')+'<small>'+capacity+'</small>')+
+    row('<div><strong>'+task.name+' · '+task.value+'/'+task.need+'</strong><p>'+hint+'</p></div>'+
+      btn(task.done?'领取':'前往',task.done?'claimTask':'navigate',task.id,task.done?'cta':''))+
+    '<small>奖励 '+prize(task)+'</small>'
+}
+function chapters(){
+  const list=g.missions(), active=list.find(t=>!t.claimed)
+  const earned=list.filter(t=>t.claimed&&t.medal).length
+  popup(row('<h2>主线 · 纪念章 '+earned+'/'+config.chapters.length+'</h2>'+btn('返回','close'))+
+    '<p>可以自由探索，提前达成也算。按顺序手动领奖，每章最后一项附赠纪念章。</p>'+
+    config.chapters.map(([,medal],i)=>{
+      const items=list.filter(t=>t.chapter===i), complete=items.every(t=>t.claimed)
+      return '<details '+(i===active?.chapter?'open':'')+'><summary>'+chapterName(items[0])+'　'+
+        (complete?'✓ 已领取':items.filter(t=>t.claimed).length+'/'+items.length)+'</summary>'+
+        '<p class="preview">'+(complete?'★ 已获得':'☆ 章节纪念章')+' · '+medal+'</p>'+
+        items.map(t=>'<div class="entry"><b>'+t.name+'</b> · '+(t.claimed?'已领取':t.done?'已达成':t.value+'/'+t.need)+
+          '<p>'+t.hint+'</p><small>奖励 '+t.fish+' 小鱼干</small>'+
+          (t===active?btn(t.done?'领取':'前往',t.done?'claimTask':'navigate',t.id,'full cta'):'')+'</div>').join('')+'</details>'
+    }).join('')+btn('返回','close','','full'))
+}
+function switchRegion(i){
+  if(i===region||!g.unlocked(i))return
+  districts[region]={pool,refresh}
+  region=i
+  const area=districts[i]
+  if(!area || area.refresh<=Date.now())spawnBatch()
+  else {pool=area.pool;refresh=area.refresh}
+}
+function navigate(id){
+  const task=g.missions().find(t=>!t.claimed)
+  if(!task||task.id!==id)return render()
+  const to=task.to
+  if(to==='throne')return throne()
+  let target
+  if(to==='growth'){filter='全部';render(3)}
+  else if(to==='team'||(to==='work'&&!cats.some(g.idle))){rosterTag='全部';render(cats.length?1:0)}
+  else if(to==='street'){
+    if(id==='rare'&&!pool.some(c=>c?.grade==='中级')){
+      const found=districts.findIndex(d=>d?.refresh>Date.now()&&d.pool.some(c=>c?.grade==='中级'))
+      if(found>=0)switchRegion(found)
+    }
+    render(0)
+    target=$('#map')
+  }else{
+    const i=lands.findIndex(l=>to==='alley'?l===lands[0]:to==='rank'?l.owned&&!g.permanent(l):to==='work'?l.owned&&!l.worker:!l.owned)
+    if(i>=0)switchRegion(lands[i].region)
+    render(2)
+    target=$('main [data-cmd="'+({work:'assign',rank:'rank'}[to]||'fight')+'"][data-arg="'+i+'"]')?.closest('.card')
   }
-  if(g.records.crowned&&!g.records.solo)return '已加冕！去猫王殿试试「一猫镇全城」。'
-  if(hero.equipped.length<g.slots() && hero.skills.length>hero.equipped.length)return '「成长」还有空槽，装备已学技能才会生效。'
-  if(Object.keys(config.awaken).some(id=>g.awakening(id).ready))return '「成长」可以觉醒技能了！'
-  const raid=lands.find(l=>l.raid)
-  if(raid)return config.regions[raid.region]+' · '+raid.name+' 遭到入侵，去迎战！'
-  if(g.unlocked(region+1))return '切换到'+config.regions[region+1]+'，发现新猫和新地盘。'
-  if(config.skills.some(k=>g.tier(k).ready))return '「成长」可解锁或升级技能！'
-  if(lands.every(g.permanent)&&!g.records.crowned)return '全街永久统治！带队挑战初代猫王。'
-  if(lands.every(g.permanent))return '全街永久统治！所有地盘免受入侵。'
-  if(lands.every(l=>l.owned))return '主动立威，提升各地盘至 5 级。'
-  if(!cats.length) return '点一只猫，单挑收下首位小弟。'
-  if(!squad.length && cats.some(g.idle)) return '去「小弟」选一只上阵，让它替你打头阵。'
-  if(!lands.some(l=>l.worker)) return '去「地盘」派闲置小弟经营，持续赚小鱼干。'
-  if(!hero.skills.includes('punch'))return '攒够 32 小鱼干，解锁重爪！'
-  return '带队拿下剩余地盘，称霸猫街！'
+  ;(target||$('main')).scrollIntoView({block:'nearest'})
+}
+function receiveTask(id){
+  const task=g.claimTask(id)
+  render()
+  if(!task)return
+  if(task.medal)return popup('<div class="royal"><h2>★ '+task.medal+'</h2><p>'+chapterName(task)+' · 已完成</p></div>'+
+    '<p>获得 '+task.fish+' 小鱼干，纪念章已收藏。</p>'+
+    row(btn('查看章节','chapters')+btn(task.chapter===6?'自由探索':'继续','close','','cta')))
+  $('#guide').insertAdjacentHTML('beforeend','<div class="received" role="status">已领取 +'+task.fish+' 小鱼干</div>')
+  const note=$('.received')
+  setTimeout(()=>note.remove(),1800)
 }
 function render(next=page){
   const open=[...document.querySelectorAll('details[data-preview][open]')].map(d=>d.dataset.preview)
@@ -73,7 +120,7 @@ function render(next=page){
   document.body.dataset.region=region
   save()
   balance()
-  $('#guide').innerHTML='<b>统治力 '+cats.length+'/'+g.authority().limit+'</b> · 　'+goal()
+  $('#guide').innerHTML=taskGuide()
   $('#throne').textContent=g.records.solo?'♛ 一猫镇全城 · 已征服':g.records.crowned?'♛ 猫街 King · 单猫挑战':'♛ 挑战猫王 · 最佳伤害 '+g.records.best+' / '+config.monarch.hp
   $('nav').innerHTML=tabs.map((n,i)=>btn(n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
@@ -490,15 +537,10 @@ document.addEventListener('click',e=>{
   switch(cmd){
     case 'traits':return showTraits()
     case 'album':return album()
-    case 'region':{
-      if(i===region || !g.unlocked(i))return
-      districts[region]={pool,refresh}
-      region=i
-      const area=districts[i]
-      if(!area || area.refresh<=Date.now())spawnBatch()
-      else {pool=area.pool;refresh=area.refresh}
-      return render()
-    }
+    case 'region':switchRegion(i);return render()
+    case 'chapters':return chapters()
+    case 'claimTask':return receiveTask(arg)
+    case 'navigate':return navigate(arg)
     case 'throne': return throne()
     case 'monarch': return royalBattle(false)
     case 'solo': return royalBattle(true)
@@ -608,7 +650,7 @@ setInterval(()=>{
     save()
     balance()
     if(changed || (page===3 && !modal.open)) render()
-    else $('#guide').innerHTML='<b>统治力 '+cats.length+'/'+g.authority().limit+'</b> · 　'+goal()
+
   }
   if(!modal.open && now>=refresh){
     spawnBatch()

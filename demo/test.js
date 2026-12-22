@@ -652,3 +652,54 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   assert.deepEqual(legacy.records.traits,{传功:true,护主:true})
   console.log('手动升级与天赋收集、放走、读档通过')
 }
+
+// v0.9.4 无需接取，完成顺序自由，领奖按顺序且仅一次。
+{
+  const game=createGame(config,()=>.5)
+  assert.equal(game.claimTask('first'),false)
+  assert.equal(game.missions().length,16)
+  for(let i=0;i<3;i++)game.encounter(game.spawn())(1,0)
+  assert.equal(game.fish,24)
+  assert.equal(game.claimTask('friends'),false)
+  assert.ok(game.claimTask('first'))
+  assert.equal(game.claimTask('first'),false)
+  assert.equal(game.fish,26)
+  game.train()
+  game.formTeam()
+  game.squad.pop()
+  assert.ok(game.missions().find(t=>t.id==='party').done)
+  game.formTeam()
+  game.encounter(game.lands[0])(1,0)
+  game.assign(game.lands[0],game.cats.find(game.idle),0)
+  game.recall(game.lands[0],1)
+  game.unlock('life')
+  game.equip('life')
+  game.remove('life')
+  const saved=JSON.parse(JSON.stringify(game.snapshot(1)))
+  const resume=createGame(config,()=>.5)
+  resume.restore(saved,1)
+  assert.equal(resume.claimTask('first'),false)
+  for(const id of ['work','wear','party'])assert.ok(resume.missions().find(t=>t.id===id).done)
+  delete saved.records.quests
+  const oldGame=createGame(config)
+  oldGame.restore(saved,1)
+  assert.equal(oldGame.missions().filter(t=>t.done).length,5)
+  const rare={...resume.spawn(),name:'小白',grade:'中级'}
+  resume.encounter(rare)(1,1)
+  if(resume.pending)resume.resolve(null,1)
+  resume.encounter(resume.lands[0],'rank')(1,1)
+  for(const land of resume.lands.slice(1)){
+    resume.encounter(land)(1,1)
+    if(resume.pending)resume.resolve(null,1)
+  }
+  resume.records.crowned=resume.records.solo=true
+  const tasks=resume.missions().slice(1)
+  const start=resume.fish
+  for(const t of tasks){
+    assert.ok(resume.claimTask(t.id),t.id)
+    assert.equal(resume.claimTask(t.id),false)
+  }
+  assert.equal(resume.fish,start+tasks.reduce((n,t)=>n+t.fish,0))
+  assert.equal(resume.missions().filter(t=>t.medal&&t.claimed).length,7)
+  console.log('v0.9.4 提前完成、手动领奖、读档和七章收集通过')
+}

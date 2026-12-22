@@ -197,7 +197,7 @@ function createGame(cfg, random=Math.random) {
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
   const economy=cfg.economy
-  const records={traits:{},album:{},best:0,crowned:false,solo:false,lossAt:0}
+  const records={quests:{},traits:{},album:{},best:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
   const common=talents.filter(t=>!cfg.exclusive.includes(t))
@@ -215,6 +215,32 @@ function createGame(cfg, random=Math.random) {
       return {name,value,need,bonus,done}
     })
     return {limit,goals,title:cfg.titles[[3,4,5,6,7,8,9,10,12,15].filter(n=>limit>=n).length-1]}
+  }
+  function trackTasks(){
+    const q=records.quests
+    q.team=Math.max(q.team||0,squad.length,lands[0].owned?3:0)
+    if(lands.some(l=>l.worker))q.work=1
+    if(hero.equipped.length)q.wear=1
+  }
+  function missions(){
+    trackTasks()
+    const values={...records.quests,street:totals.street||0,all:(totals.street||0)+(totals.boss||0),
+      level:hero.level,alley:+lands[0].owned,land:lands.filter(l=>l.owned).length,
+      medium:totals.medium||0,rank:lands.reduce((sum,l)=>sum+(l.rank||0),0),
+      crown:+records.crowned,solo:+records.solo}
+    return cfg.chapters.flatMap(([title,medal,tasks],chapter)=>tasks.map(([id,name,hint,key,need,fish,to],index)=>{
+      const value=Math.min(need,values[key]||0)
+      return {id,name,hint,value,need,fish,to,chapter,title,index,size:tasks.length,
+        medal:index===tasks.length-1?medal:null,done:value===need,claimed:!!records.quests.claimed?.[id]}
+    }))
+  }
+  function claimTask(id){
+    const task=missions().find(t=>!t.claimed)
+    if(!task?.done || task.id!==id || state.pending)return false
+    records.quests.claimed??={}
+    records.quests.claimed[id]=true
+    state.fish=Math.round((state.fish+task.fish)*100)/100
+    return task
   }
   function candidates(){
     const c=state.pending
@@ -264,6 +290,7 @@ function createGame(cfg, random=Math.random) {
     return true
   }
   function remove(id){
+    trackTasks()
     const i=hero.equipped.indexOf(id)
     if(i<0)return false
     hero.equipped.splice(i,1)
@@ -397,6 +424,7 @@ function createGame(cfg, random=Math.random) {
     const team=cats.filter(c=>idle(c)||squad.includes(c)).sort((a,b)=>score(b)-score(a)).slice(0,3)
     team.sort((a,b)=>order(a)-order(b))
     squad.splice(0,squad.length,...team)
+    trackTasks()
   }
   function workers(l){
     const rented=lands.some(x=>x.worker?.talent==='包租公')
@@ -517,6 +545,7 @@ function createGame(cfg, random=Math.random) {
     return changed
   }
   function recall(l,now){
+    trackTasks()
     collect(now)
     if(l.worker?.talent==="威慑" && !l.raid && !permanent(l))l.next=now+(l.next-now)/1.5
     l.worker=null
@@ -629,6 +658,7 @@ function createGame(cfg, random=Math.random) {
     return reward
   }
   function snapshot(savedAt=Date.now()){
+    trackTasks()
     return {savedAt,bank:state.bank,hero,cats,serial,totals,records,pending:state.pending,fish:state.fish,squad:squad.map(c=>c.id),
       lands:lands.map(({owned,rank,fame,updated,next,raid,replayAt,daily,misses,worker})=>({owned,rank,fame,updated,next,raid,replayAt,daily,misses,worker:worker?.id}))}
   }
@@ -646,13 +676,14 @@ function createGame(cfg, random=Math.random) {
     state.fish=data.fish
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
     hero.equipped=hero.equipped.slice(0,slots())
+    trackTasks()
     mentor()
     state.bank=data.bank
     if(!lands[0].owned)records.dry0=0
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){
