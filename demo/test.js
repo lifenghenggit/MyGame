@@ -789,3 +789,63 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   assert.equal(reload.claimCollection('album'),0)
   console.log('v0.9.4.1 四种奇遇、计时、保存、图鉴与天赋补领、防重领通过')
 }
+
+// v0.9.5 收益、成长、区域和入侵提示独立处理
+{
+  const game=createGame(config,()=>.5)
+  assert.equal(game.hints().growth.length,0)
+  assert.equal(game.hints().task,false)
+  game.fish=8
+  assert.equal(game.hints().growth.length,0)
+  game.fish=32
+  assert.deepEqual(game.hints().growth.map(h=>h.key),['learn:punch'])
+  game.viewHints('growth')
+  assert.equal(game.hints().growth[0].fresh,false)
+  game.unlock('punch')
+  game.fish=192
+  assert.equal(game.hints().growth.length,0)
+  game.unlock('punch');game.unlock('punch')
+  const cat=game.spawn()
+  game.encounter(cat)(1,0)
+  assert.ok(game.hints().task)
+  assert.equal(game.hints().books.album.fresh.length,1)
+  assert.equal(game.hints().books.traits.fresh.length,1)
+  game.viewHints('album')
+  assert.equal(game.hints().books.album.fresh.length,0)
+  assert.equal(game.hints().books.album.due,2)
+  game.claimCollection('album')
+  game.claimTask('first')
+  assert.equal(game.hints().task,false)
+  assert.equal(game.hints().books.album.due,0)
+  assert.equal(game.hints().books.traits.fresh.length,1)
+  game.encounter(game.spawn())(1,0)
+  assert.equal(game.hints().books.album.fresh.length,0)
+  const legacy=JSON.parse(JSON.stringify(game.snapshot(0)))
+  delete legacy.records.seen
+  const old=createGame(config)
+  old.restore(legacy,0)
+  assert.equal(old.hints().books.traits.fresh.length,0)
+  assert.ok(old.hints().books.traits.due)
+  for(const l of game.lands.slice(0,3))game.encounter(l)(1,0)
+  assert.ok(game.hints().growth.some(h=>h.key==='slot:2'&&h.fresh))
+  assert.ok(game.hints().areas[1].fresh)
+  game.viewHints('growth')
+  game.viewHints('area',1)
+  game.lands[0].rank=3
+  game.lands[1].rank=3
+  game.lands[0].raid='黑爪帮'
+  assert.deepEqual(game.hints().areas[0].raids,['纸箱巷'])
+  assert.ok(game.hints().growth.some(h=>h.key==='awake:punch'&&h.fresh))
+  game.viewHints('growth')
+  const resumed=createGame(config)
+  resumed.restore(JSON.parse(JSON.stringify(game.snapshot(0))),0)
+  assert.ok(resumed.hints().growth.every(h=>!h.fresh))
+  assert.equal(resumed.hints().areas[1].fresh,false)
+  resumed.encounter(resumed.lands[0],'raid')(1,0)
+  assert.equal(resumed.hints().areas[0].raids.length,0)
+  resumed.bank={items:{test:100}}
+  assert.ok(resumed.hints().offline)
+  resumed.claim()
+  assert.equal(resumed.hints().offline,false)
+  console.log('v0.9.5 奖励、成长、觉醒、收集、跨区入侵与已读进度通过')
+}

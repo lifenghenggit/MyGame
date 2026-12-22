@@ -197,7 +197,7 @@ function createGame(cfg, random=Math.random) {
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
   const economy=cfg.economy
-  const records={quests:{},traits:{},album:{},best:0,crowned:false,solo:false,lossAt:0}
+  const records={seen:{},quests:{},traits:{},album:{},best:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
   const common=talents.filter(t=>!cfg.exclusive.includes(t))
@@ -241,6 +241,40 @@ function createGame(cfg, random=Math.random) {
     records.quests.claimed[id]=true
     state.fish=Math.round((state.fish+task.fish)*100)/100
     return task
+  }
+  // 奖励和入侵跟随实际状态，只有一次性提示需要存已读记录。
+  function growthHints(){
+    const seen=records.seen
+    const growth=[]
+    const add=(key,text,id)=>growth.push({key,text,id,fresh:!seen[key]})
+    if(slots()>1)add('slot:'+slots(),'已开放第 '+slots()+' 个技能槽','slots')
+    for(const skill of cfg.skills){
+      const {id,name,ready,level}=tier(skill)
+      if(ready&&!level)add('learn:'+id,'可学习 · '+name,id)
+      if(awakening(id)?.ready)add('awake:'+id,'可觉醒 · '+name,id)
+    }
+    return growth
+  }
+  function bookHint(kind){
+    const fresh=Object.keys(records[kind]).filter(key=>records[kind][key]&&!records.seen[kind+':'+key])
+    return {fresh,due:collection(kind).due}
+  }
+  function hints(){
+    const growth=growthHints()
+    const areas=cfg.regions.map((name,i)=>({
+      name,fresh:i>0&&unlocked(i)&&!records.seen['area:'+i],
+      raids:lands.filter(l=>l.region===i&&l.raid).map(l=>l.name)
+    }))
+    const books={album:bookHint('album'),traits:bookHint('traits')}
+    return {growth,areas,books,offline:!!state.bank,task:missions().find(t=>!t.claimed)?.done||false}
+  }
+  function viewHints(kind,region){
+    const seen=records.seen??={}
+    if(kind==='growth')for(const h of growthHints())seen[h.key]=true
+    if(kind==='area'&&unlocked(region))seen['area:'+region]=true
+    if(kind==='album'||kind==='traits'){
+      for(const key of Object.keys(records[kind]))if(records[kind][key])seen[kind+':'+key]=true
+    }
   }
   function collection(kind){
     const {each,goals}=cfg.collection[kind]
@@ -745,6 +779,11 @@ function createGame(cfg, random=Math.random) {
     serial=data.serial
     state.pending=data.pending
     for(const c of [...cats,state.pending])if(c?.talent)records.traits[c.talent]=true
+    if(!data.records.seen){
+      // 旧档已收集的条目不集中报新，未领取奖励仍保留。
+      viewHints('album')
+      viewHints('traits')
+    }
     state.fish=data.fish
     data.lands.forEach((l,i)=>Object.assign(lands[i],l,{worker:find(l.worker),since:now}))
     hero.equipped=hero.equipped.slice(0,slots())
@@ -755,7 +794,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{collection,claimCollection,tickEvents,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 function strike(me,foe,delay,limit){

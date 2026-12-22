@@ -36,6 +36,10 @@ function btn(title,cmd,arg='',style='',disabled=false){
 }
 function popup(html){
   modal.innerHTML=html
+  for(const el of modal.querySelectorAll('[data-cmd=claimTask],[data-cmd=collection],[data-cmd=claim]')){
+    el.dataset.tip='reward'
+    el.setAttribute('aria-description','有奖励待领取')
+  }
   if(!modal.open) modal.showModal()
   modal.scrollTop=0
 }
@@ -114,17 +118,65 @@ function receiveTask(id){
   const note=$('.received')
   setTimeout(()=>note.remove(),1800)
 }
+const newTag='<span class="newTag">NEW</span>'
+function tip(selector,kind,text){
+  const el=$(selector)
+  if(!el)return
+  if(!kind){
+    delete el.dataset.tip
+    el.removeAttribute('aria-description')
+    el.removeAttribute('title')
+    return
+  }
+  el.dataset.tip=kind
+  el.title=text
+  el.setAttribute('aria-description',text)
+}
+function updateTips(){
+  const {growth,areas,books,offline,task}=g.hints()
+  const raids=areas.flatMap(a=>a.raids)
+  const newAreas=areas.filter(a=>a.fresh)
+  const fresh=growth.filter(h=>h.fresh)
+  tip('#offline',offline&&'reward','有离线收益待领取')
+  tip('#guide [data-cmd=claimTask]',task&&'reward','主线奖励待领取')
+  tip('nav [data-arg="0"]',(books.album.due||books.traits.due)&&'reward','有收集奖励待领取')
+  tip('nav [data-arg="2"]',raids.length?'raid':newAreas.length&&'growth',
+    raids.length?raids.join('、')+' 遭到入侵':'新区域 · '+newAreas.map(a=>a.name).join('、'))
+  tip('nav [data-arg="3"]',fresh.length&&'growth',fresh.map(h=>h.text).join('、'))
+  for(const kind of ['album','traits']){
+    tip('main [data-cmd="'+kind+'"]',books[kind].due&&'reward','可领 '+books[kind].due+' 小鱼干')
+  }
+  areas.forEach((a,i)=>tip('main [data-cmd=region][data-arg="'+i+'"]',
+    a.raids.length?'raid':a.fresh&&'growth',a.raids.length?a.raids.join('、')+' 遭到入侵':'新区域已开放'))
+}
+function explainTips(){
+  popup('<h2>提示说明</h2><div id="tipsHelp">'+
+    row('<i class="dot"></i>红点 · 主线、离线或收集奖励待领取')+
+    row('<i class="dot growth"></i>黄点 · 新技能、觉醒、技能槽或区域，查看后消失')+
+    row('<i class="dot raid">!</i>入侵 · 前往地盘迎战，解除后消失')+
+    row(newTag+'新收集的猫小弟或天赋')+row('✦　街头有奇遇，可以稍后再玩')+'</div>'+
+    btn('知道了','close','','full dark'))
+}
+function growthLinks(){
+  const items=g.growthHints().filter(h=>h.id!=='slots'||h.fresh)
+  if(!items.length)return ''
+  const links='<div class="hintList">'+items.map(h=>btn(h.text+' ›','locate',h.id)).join('')+'</div>'
+  return items.length<=3?links:'<details data-preview="growthLinks"><summary>成长机会 · '+items.length+' 项，点击查看</summary>'+links+'</details>'
+}
 function render(next=page){
   const open=[...document.querySelectorAll('details[data-preview][open]')].map(d=>d.dataset.preview)
   if(next!==page) window.scrollTo(0,0)
   page=next
   document.body.dataset.region=region
-  save()
+  if(page===0||page===2)g.viewHints('area',region)
   balance()
   $('#guide').innerHTML=taskGuide()
   $('#throne').textContent=g.records.solo?'♛ 一猫镇全城 · 已征服':g.records.crowned?'♛ 猫街 King · 单猫挑战':'♛ 挑战猫王 · 最佳伤害 '+g.records.best+' / '+config.monarch.hp
   $('nav').innerHTML=tabs.map((n,i)=>btn(i===0&&page!==0&&g.records.events.items.length?'街头 ✦':n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
+  if(page===3&&!modal.open&&!document.hidden&&!$('details[data-preview="growthLinks"]'))g.viewHints('growth')
+  updateTips()
+  save()
   for(const el of document.querySelectorAll('details[data-preview]'))el.open=open.includes(el.dataset.preview)
 }
 function countdown(now){
@@ -134,13 +186,15 @@ function countdown(now){
 function regionBar(){
   return row(config.regions.map((name,i)=>{
     const area=lands.filter(l=>l.region===i)
-    const info=!g.unlocked(i)?'未开放':area.some(l=>l.raid)?'有入侵':area.filter(l=>l.owned).length+'/3'
+    const info=!g.unlocked(i)?'未开放':area.some(l=>l.raid)?'有入侵':
+      i>0&&!g.records.seen['area:'+i]?'新开放':area.filter(l=>l.owned).length+'/3'
     return btn(name+'<br>'+info,'region',i,region===i?'dark':'',!g.unlocked(i))
   }).join(''))+'<small>占齐本区 3 块地盘即可开放下一区，无需立威满级。</small>'
 }
 function prizeLabel(kind){
-  const due=g.collection(kind).due
-  return due&&!g.pending?'<br><span class="bonus">可领 '+due+' 条</span>':''
+  const {fresh,due}=g.bookHint(kind)
+  const labels=[fresh.length?newTag:'',due&&!g.pending?'<span class="bonus">可领 '+due+' 条</span>':''].filter(Boolean)
+  return labels.length?'<br>'+labels.join(' '):''
 }
 function collectionPanel(kind,received=0){
   const {each,milestones,due,paid}=g.collection(kind)
@@ -170,9 +224,17 @@ function openEvent(id){
     (e.kind==='mouse'?'<b>已抓住 '+e.hits+' / '+config.encounters.mouseHits+' 次</b>':'')+
     row(actions)+btn('稍后再来','close','','full'))
 }
+function readBook(kind){
+  const fresh=g.bookHint(kind).fresh
+  g.viewHints(kind)
+  if(!g.pending)render()
+  else save()
+  return fresh
+}
 function album(received=0){
+  const fresh=readBook('album')
   const seen=g.records.album
-  const mark=(quality,name)=>seen[quality+name]?'✓':'○'
+  const mark=(quality,name)=>fresh.includes(quality+name)?newTag:seen[quality+name]?'✓':'○'
   const pages=[config.breeds,...config.visitors].map((breeds,i)=>{
     const bosses=lands.filter(l=>l.region===i).map(l=>l.boss.name)
     const score=breeds.reduce((n,[name])=>n+Number(!!seen['普通'+name])+Number(!!seen['中级'+name]),0)+
@@ -188,12 +250,13 @@ const traitType=name=>config.workTraits.includes(name)?'驻守':'战斗'
 const traitCount=(names=traitNames)=>names.filter(name=>g.records.traits[name]).length+'/'+names.length
 const traitButton=()=>btn('天赋说明 · '+traitCount()+prizeLabel('traits'),'traits','','full')
 function showTraits(received=0){
+  const fresh=readBook('traits')
   const groups=['战斗','驻守'].map(type=>{
     const names=traitNames.filter(name=>traitType(name)===type)
     return '<h3>'+type+'天赋 · '+traitCount(names)+'</h3>'+names.map(name=>{
       const seen=g.records.traits[name]
       const count=cats.filter(c=>c.talent===name).length
-      return '<div class="entry">'+row('<b class="'+(seen?'lit':'')+'">'+(seen?'✓ ':'○ ')+name+'</b><small>'+
+      return '<div class="entry">'+row('<b class="'+(seen?'lit':'')+'">'+(fresh.includes(name)?newTag+' ':seen?'✓ ':'○ ')+name+'</b><small>'+
         (seen?'已收集 · 持有 '+count+' 只':'未收集')+'</small>')+'<p>'+config.talents[name]+'</p></div>'
     }).join('')
   })
@@ -296,7 +359,8 @@ function replayLabel(l){
   return wait>0?'练习 '+wait+'s':'复战 +'+g.payout(l,'fight',Date.now())
 }
 function territory(){
-  return regionBar()+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p>'+teamButton()+'<small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
+  const raids=lands.map((l,i)=>l.raid?btn('! '+l.name+' · '+l.raid+' ›','locateRaid',i):'').join('')
+  return regionBar()+(raids?'<div class="hintList">'+raids+'</div>':'')+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p>'+teamButton()+'<small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
     lands.map((l,i)=>{
       if(l.region!==region)return ''
       const fixed=g.permanent(l)
@@ -341,7 +405,7 @@ function wearButton(id){
 let filter='全部'
 function growth(){
   const gain=g.gains()
-  return card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
+  return growthLinks()+card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
     btn('升级 · '+g.price()+' 小鱼干　血 +'+gain.hp+' / 攻 +'+gain.atk,'train','','full cta',g.fish<g.price()))+
     loadout()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。街头单挑仅重爪生效。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
     row(['全部','已学','可提升'].map(x=>btn(x,'filter',x,filter===x?'dark':'')).join(''))+
@@ -559,6 +623,14 @@ function playBattle(title,team,{frames,result},settle,after){
   $('#skip').onclick=end
   step()
 }
+document.addEventListener('toggle',e=>{
+  const el=e.target
+  if(el.open&&el.dataset.preview==='growthLinks'){
+    g.viewHints('growth')
+    updateTips()
+    save()
+  }
+},true)
 modal.oncancel=e=>{if(busy||g.pending)e.preventDefault()}
 $('#reset').onclick=()=>{if(confirm('清空当前进度，重新开始？')){try{localStorage.removeItem(saveKey)}catch{}location.reload()}}
 document.addEventListener('click',e=>{
@@ -568,6 +640,18 @@ document.addEventListener('click',e=>{
   const i=Number(arg), c=cats.find(cat=>cat.id===i), l=lands[i]
   modal.close()
   switch(cmd){
+    case 'tips':return explainTips()
+    case 'locateRaid':
+      if(!l?.raid)return render()
+      switchRegion(l.region)
+      render(2)
+      return $('main [data-cmd=raid][data-arg="'+i+'"]').closest('.card').scrollIntoView({block:'center'})
+    case 'locate':{
+      filter='全部'
+      render(3)
+      const selector=arg==='slots'?'.sockets':'main [data-arg="'+arg+'"][data-cmd=unlock], main [data-arg="'+arg+'"][data-cmd=awaken]'
+      return $(selector)?.closest('.card')?.scrollIntoView({block:'center'})
+    }
     case 'event':return openEvent(i)
     case 'playEvent':{
       const [id,choice]=arg.split(',').map(Number)
@@ -702,7 +786,7 @@ setInterval(()=>{
     save()
     balance()
     if(changed || (page===3 && !modal.open)) render()
-
+    else updateTips()
   }
   if(!modal.open && now>=refresh){
     spawnBatch()

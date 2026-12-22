@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · v0.9.4.1</title>
+<title>猫街 King · v0.9.5</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -57,14 +57,26 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 #guide button{flex:none;padding:8px 14px}#guide .chapter{color:#ffda78;background:transparent;border:0;padding:5px 0;font-size:14px}
 #guide strong{font-size:16px}.received{position:absolute;right:10px;bottom:3px;background:#ffda78;color:#213e36;border-radius:8px;padding:2px 8px;font-weight:bold;pointer-events:none}
 #events{margin:3px 0 9px}.surprises{display:flex;gap:6px;flex-wrap:wrap}.surprises button{flex:1 0 auto;padding:9px 5px;font-size:14px;background:#fff0c2;border-color:#daa33b;color:#633713}.bonus{color:#a43e12;font-size:12px}
+
+[data-tip]{position:relative}
+[data-tip]::after,.dot{display:inline-grid;place-items:center;width:10px;height:10px;border-radius:50%;background:#da332c;box-shadow:0 0 0 2px #fffdf6,0 1px 4px #0004}
+[data-tip]::after{content:"";position:absolute;top:-3px;right:-3px;pointer-events:none}
+[data-tip=growth]::after,.dot.growth{background:#ffbc16;box-shadow:0 0 0 1px #995b00,0 0 0 3px #fffdf6}
+[data-tip=raid]::after,.dot.raid{content:"!" / "";background:#af3415;color:white;width:16px;height:16px;font:bold 13px/1 system-ui}
+.newTag{display:inline-block;background:#1d6954;color:white;font:bold 10px/1.5 system-ui;padding:0 4px;border-radius:4px;vertical-align:middle}
+.hintList{margin:8px 0;display:flex;flex-wrap:wrap;gap:7px}
+.hintList button{font-size:13px;padding:6px 9px;background:#fff1c9;color:#604200}
+#tips{font-size:13px;padding:5px 9px;margin-right:6px}
+#tipsHelp .row{justify-content:flex-start;gap:10px;padding:5px}
+#tipsHelp .dot{flex-shrink:0}
 </style>
-<header><h1>猫街 <i>King</i></h1><small>v0.9.4.1</small><span id="money"></span></header>
+<header><h1>猫街 <i>King</i></h1><small>v0.9.5</small><span id="money"></span></header>
 <div id="guide"></div>
 <button class="full cta" id="offline" data-cmd="offline" disabled>暂无离线收益</button>
 <button class="full" id="throne" data-cmd="throne">猫王殿</button>
 <nav></nav>
 <main></main>
-<footer><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
+<footer><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <dialog></dialog>
-<script src="config.js?v=941"></script><script src="rules.js?v=941"></script><script src="app.js?v=941"></script>
+<script src="config.js?v=95"></script><script src="rules.js?v=95"></script><script src="app.js?v=95"></script>
 </html>
