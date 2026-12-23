@@ -939,6 +939,24 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   assert.notEqual(batch[slot].id,ids[slot])
   assert.ok(batch.every((c,j)=>j===slot||c.id===ids[j]))
   assert.ok(first.firstMediumDue())
+  const kept=batch[slot]
+  first.encounter(kept)(1,11000)
+  assert.ok(!first.firstMediumDue())
+  const next=first.streetBatch()
+  next[0].grade='中级'
+  first.startCapture(next,0,0)
+  first.captureMove(next,'quit',12000)
+  assert.equal(next[0],null)
+  assert.ok(first.dismiss(kept))
+  next[1].grade='中级'
+  const oldId=next[1].id
+  first.startCapture(next,1,0)
+  first.captureMove(next,'ready',13000)
+  first.captureMove(next,null,99000)
+  assert.equal(next[1].grade,'中级')
+  assert.notEqual(next[1].id,oldId)
+  assert.equal(next[0],null)
+  assert.ok(!first.firstMediumDue())
   const close=setup('lure')
   assert.equal(close.move(0,close.r.delay-1).win,false)
   const slow=setup('lure')

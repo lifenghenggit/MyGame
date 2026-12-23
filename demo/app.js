@@ -591,7 +591,7 @@ function showMeet(i){
   popup('<h2>'+face(c)+' '+c.name+' · '+c.grade+'</h2><p>'+stats(c)+'</p>'+skillInfo(c)+
     '<p>持有同品种 '+g.count(c.name)+'/3 · 满员可替换</p>'+
     '<div class="preview">收服 +'+x.base+' · 完美 +'+x.perfect+' 小鱼干<br>补救 '+x.saves+' 次'+(x.easier?' · 难度降低':'')+(x.punch?' · 重爪 Lv.'+x.punch:'')+'</div>'+
-    '<p>一局定胜负，失败会逃走。'+(x.rare&&g.firstMediumDue()?'首只中级猫保底中，逃走立即补位。':'空位等下批刷新。')+'</p>'+
+    '<p>一局定胜负，失败会逃走。'+(x.rare&&g.noMediumOwned()?'当前没有中级猫，逃走立即补位。':'空位等下批刷新。')+'</p>'+
     (x.direct?'<div class="royal">👑 '+config.capture.titles[x.level]+' · 老大，我跟你混！</div>'+btn('直接收服 +'+(x.level===6?x.perfect:x.base),'direct',i,'full cta'):'')+
     row(btn('返回','close')+btn(x.direct?'亲自挑战':'开始单挑','duel',i,x.direct?'dark':'cta')))
 }
@@ -784,7 +784,7 @@ function royalBattle(solo){
 }
 function fight(i,action){
   const l=lands[i], settle=g.encounter(l,action)
-  const {frames,result}=battle([...squad,hero].map(fighter),g.enemies(l,action).map(fighter))
+  const {frames,result}=battle([...squad,hero],g.enemies(l,action))
   const title=l.name+({daily:' · 头领挑战',rank:' · 立威',raid:' · 迎战',fight:l.owned?' · 复战':' · 争夺'}[action])
   // 每日次数和奖励在演出前一起保存，刷新不会重抽。
   const lesson=i===0 && !l.owned && result!==1

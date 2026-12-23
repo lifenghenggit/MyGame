@@ -532,6 +532,7 @@ function createGame(cfg, random=Math.random) {
   }
   const hasLand=()=>lands.some(l=>l.owned)
   const firstMediumDue=()=>hasLand()&&!totals.medium
+  const noMediumOwned=()=>!cats.some(c=>c.grade==='中级')
   function restoreStreet(pool,region){
     if(!firstMediumDue())return
     records['dry'+region]=0
@@ -680,7 +681,7 @@ function createGame(cfg, random=Math.random) {
       delete records.capture
       const before=prestige().level
       const receipt=encounter(cat,perfect?'perfect':'fight')(win?1:-1,now)
-      const replace=!win&&info.rare&&firstMediumDue()
+      const replace=!win&&info.rare&&noMediumOwned()
       pool[d.index]=replace?streetCat(true,d.region):null
       const level=prestige().level
       receipt.notice=win?((mode==='direct'?'主动臣服 · ':'')+(perfect?'完美收服！额外 +'+(receipt.reward-info.base)+' 小鱼干':'收服成功')+
@@ -1071,7 +1072,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}
