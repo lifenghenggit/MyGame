@@ -139,6 +139,86 @@ def exercise(browser, url, width):
     print(f"{width}px 核心流程通过")
 
 
+def check_recaps(browser, url, width):
+    page = browser.new_page(viewport={"width": width, "height": 640}, reduced_motion="reduce")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.set_default_timeout(3000)
+    page.clock.install()
+    page.add_init_script("""Math.random=()=>0.1
+        if(!location.hash)localStorage.clear()""")
+    loc = page.locator
+
+    def begin(mode, retry=False):
+        page.goto(url)
+        page.evaluate("history.replaceState(null, '', '#keep')")
+        page.evaluate("""([mode,retry])=>{
+          config.capture.modes=[mode]
+          g.hero.atk=5
+          g.records.firstNormal=true
+          if(retry)g.hero.hp=32
+        }""", [mode, retry])
+        loc("[data-cmd=meet]").first.click()
+        loc("[data-cmd=duel]").click()
+        loc("#challenge button").click()
+
+    def check(text):
+        expect(loc(".recap")).to_contain_text(text)
+        assert loc("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
+
+    begin("guess")
+    loc("#puzzle button").first.click()
+    check("闪避")
+    begin("hide")
+    page.clock.fast_forward(3200)
+    for i in (0, 7, 8):
+        loc("#puzzle button").nth(i).click()
+    check("找到 1/3")
+    assert loc(".recap-grid span").count() == 9
+    begin("memory", True)
+    page.clock.fast_forward(2400)
+    loc("#puzzle button").nth(1).click()
+    check("第 1 步")
+    page.reload()
+    check("右上")
+    loc(".recap button").click()
+    expect(loc(".recap button")).to_be_disabled()
+    loc("#challenge .cta").click()
+    expect(loc(".recap")).to_have_count(0)
+    page.clock.fast_forward(12000)
+    check("完成 0/3")
+    begin("trap")
+    for _ in range(3):
+        index = page.evaluate("""()=>{
+          const b=g.records.capture.round.board
+          return Array.from({length:b.size**2},(_,i)=>i).find(i=>blockStep(b,i)&&!escapePath(b).includes(i))
+        }""")
+        loc("#puzzle button").nth(index).click()
+        if loc(".recap").count():
+            break
+    check("堵墙")
+    assert loc(".recap-grid span").count() == 16
+    begin("lure")
+    loc("#puzzle button").click()
+    check("提前")
+    begin("lure")
+    page.clock.fast_forward(5000)
+    check("错过")
+    begin("lure")
+    page.clock.fast_forward(1250)
+    loc("#puzzle button").click()
+    page.clock.fast_forward(3000)
+    check("1/5")
+    begin("guess")
+    loc("#giveUp").click()
+    expect(loc(".recap")).to_have_count(0)
+    expect(loc("dialog")).not_to_contain_text("升级阿橘")
+    assert not errors, errors
+    page.close()
+    print(f"{width}px 单挑复盘通过")
+
+
 if __name__ == "__main__":
     demo = Path(__file__).resolve().parents[1] / "demo"
     handler = partial(QuietHandler, directory=str(demo))
@@ -147,7 +227,9 @@ if __name__ == "__main__":
         try:
             browser = pw.chromium.launch(executable_path=which("chromium"))
             for width in (320, 360):
-                exercise(browser, f"http://127.0.0.1:{server.server_port}/", width)
+                url = f"http://127.0.0.1:{server.server_port}/"
+                check_recaps(browser, url, width)
+                exercise(browser, url, width)
             browser.close()
         finally:
             server.shutdown()

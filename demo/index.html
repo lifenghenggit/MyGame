@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · v0.9.5.3</title>
+<title>猫街 King · v0.9.5.4</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -85,6 +85,11 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 .tiles button{padding:3px 0;min-width:0;height:clamp(41px,13vw,56px);font-size:18px}
 .tiles button:disabled{opacity:1}.tiles .wall{background:#cbb8a0}.tiles .exit{background:#c7e8cd}
 .tiles button.litTile,.tiles button.picked{background:#ffcb45;border:2px solid #98590b}
+.recap{background:#fff5dc;border:1px solid #e7ca90;border-radius:12px;padding:10px;margin:10px 0;text-align:left}
+.recap p{margin:5px 0}.recap small{display:block}
+.recap-grid{display:grid;gap:3px;max-width:205px;margin:8px auto;text-align:center}
+.recap-grid span{border-radius:6px;background:#fff;line-height:30px;font-weight:bold}
+.recap-grid b,.bite-now{background:#ffcb45;color:#442400;border-radius:6px;display:block}
 .wand{height:104px;position:relative;font-size:42px;overflow:hidden}
 .wand span,.wand i{position:absolute;bottom:8px;transition:left .08s;left:12%}
 .wand i{left:65%;font-style:normal;animation:bob .65s infinite alternate}
@@ -93,7 +98,7 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 @keyframes bob{to{transform:translateY(-14px) rotate(12deg)}}
 @media(prefers-reduced-motion:reduce){.wand i{animation:none}}
 </style>
-<header><h1>猫街 <i>King</i></h1><small>v0.9.5.3</small><span id="money"></span></header>
+<header><h1>猫街 <i>King</i></h1><small>v0.9.5.4</small><span id="money"></span></header>
 <div id="guide"></div>
 <button class="full cta" id="offline" data-cmd="offline" disabled>暂无离线收益</button>
 <button class="full" id="throne" data-cmd="throne">猫王殿</button>
@@ -101,5 +106,5 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 <main></main>
 <footer><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <dialog></dialog>
-<script src="config.js?v=952fix1"></script><script src="rules.js?v=952fix1"></script><script src="app.js?v=952fix1"></script>
+<script src="config.js?v=954"></script><script src="rules.js?v=954"></script><script src="app.js?v=954"></script>
 </html>

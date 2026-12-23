@@ -878,6 +878,61 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
     game.captureMove(pool,'ready',0)
     return {game,pool,d,r:d.round,move:(choice,now)=>game.captureMove(pool,choice,now)}
   }
+  // G86 错误操作与超时只复盘上一题，补救新题不带旧输入。
+  {
+    const guess=setup('guess')
+    const wrong=(guess.r.answer+1)%3
+    const result=guess.move(wrong,100)
+    assert.equal(result.receipt.recap.choice,wrong)
+    assert.deepEqual(result.receipt.recap.round.sequence,guess.r.sequence)
+    const late=setup('guess')
+    assert.equal(late.move(late.r.answer,late.r.limit).receipt.recap.choice,null)
+    const hidden=setup('hide')
+    const empty=Array.from({length:9},(_,i)=>i).filter(i=>!hidden.r.targets.includes(i))
+    hidden.move(hidden.r.targets[0],3100)
+    hidden.move(empty[0],3200)
+    assert.deepEqual(hidden.move(empty[1],3300).receipt.recap.round.picked,[hidden.r.targets[0],...empty.slice(0,2)])
+    const memory=setup('memory')
+    memory.move(memory.r.sequence[0],memory.r.delay)
+    const missed=memory.move((memory.r.sequence[1]+1)%4,memory.r.delay+100)
+    assert.equal(missed.receipt.recap.round.count,1)
+    const trap=setup('trap')
+    const start=trap.r.board.cat
+    let loss
+    while(!loss?.receipt){
+      const b=trap.r.board
+      const i=Array.from({length:b.size**2},(_,j)=>j).find(j=>blockStep(b,j)&&!escapePath(b).includes(j))
+      loss=trap.move(i,100)
+    }
+    assert.equal(loss.receipt.recap.round.trail[0],start)
+    assert.equal(loss.receipt.recap.round.trail.length,trap.r.used+1)
+    assert.ok(escapePath(loss.receipt.recap.round.board).length>1)
+    const escaped=setup('trap',true)
+    escaped.r.board={size:5,cat:12,exits:[0,4],walls:[]}
+    escaped.r.budget=4
+    for(const cell of [20,21,22])escaped.move(cell,100)
+    const exit=escaped.move(23,100)
+    assert.ok(exit.receipt.recap.round.board.lost)
+    assert.deepEqual(exit.receipt.recap.round.trail,[12,7,2,1,0])
+    const early=setup('lure')
+    assert.match(early.move(0,0).receipt.notice,/太早/)
+    const latePull=setup('lure',true)
+    assert.match(latePull.move(null,10000).receipt.notice,/错过/)
+    const partial=setup('lure')
+    partial.move(0,partial.r.delay)
+    assert.match(partial.move(null,10000).receipt.notice,/连点/)
+    assert.equal(setup('hide').move('quit',0).receipt.recap,undefined)
+    const retry=setup('memory')
+    retry.d.info.saves=1
+    retry.move(null,10000)
+    const restored=createGame(config)
+    restored.restore(JSON.parse(JSON.stringify(retry.game.snapshot(10000))),11000)
+    assert.deepEqual(restored.records.capture.recap.round,retry.r)
+    assert.equal(restored.records.capture.round.readyAt,null)
+    restored.captureMove(retry.pool,'ready',12000)
+    assert.equal(restored.records.capture.recap,undefined)
+    assert.equal(restored.captureMove(retry.pool,'quit',12100).receipt.recap,undefined)
+  }
   for(const rare of [false,true]){
     for(const mode of config.capture.modes){
       const {game,pool,r,move}=setup(mode,rare)

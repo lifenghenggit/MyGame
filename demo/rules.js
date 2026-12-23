@@ -706,24 +706,34 @@ function createGame(cfg, random=Math.random) {
     if(choice==='quit')return end(false,false,'放弃挑战')
     if(r.readyAt===null){
       if(choice!=='ready')return null
+      delete d.recap
+      delete d.feedback
       r.readyAt=now
       return {more:true}
     }
+    const f=captureFrame(now)
     function miss(reason){
+      // 旧题至此停止变化。补救准备页可重载，超时不把迟到的点击算作答案。
+      const recap={mode,round:r,choice:f.left?choice:null}
       if(d.misses++<info.saves){
         d.feedback=reason+'，获得补救机会'
+        d.recap=recap
         d.round=newRound(d)
         return {more:true}
       }
-      return end(false,false,reason)
+      const result=end(false,false,reason)
+      result.receipt.recap=recap
+      return result
     }
-    const f=captureFrame(now)
-    if(!f.left)return miss('时间到')
+    if(!f.left){
+      if(mode==='lure')return miss(r.count?'连点次数不足':'错过收杆时机')
+      return miss('时间到')
+    }
     if(!Number.isInteger(choice)||choice<0)return null
     if(f.time<0)return mode==='lure'?miss('收杆太早'):null
     if(mode==='guess'){
       if(choice>2)return null
-      if(choice!==r.answer)return miss('应出「'+cfg.capture.moves[r.answer]+'」')
+      if(choice!==r.answer)return miss('没有克制对手')
       return end(true,f.time<=2000)
     }
     if(mode==='hide'){
@@ -743,6 +753,8 @@ function createGame(cfg, random=Math.random) {
     if(mode==='trap'){
       const next=blockStep(r.board,choice)
       if(!next)return null
+      r.trail??=[r.board.cat]
+      r.trail.push(next.cat)
       r.board=next
       r.used++
       if(next.won)return end(true,r.used===r.optimal)

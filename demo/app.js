@@ -630,7 +630,7 @@ function finish(settle,result,history='',retry='',report=''){
     (notice?'<p>'+notice+'</p>':'')+
     (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+guide+peers(recruit):'')+
     '<p>余额 '+g.fish+' · '+(g.fish<g.price()?'升级还差 '+Number((g.price()-g.fish).toFixed(2)):'可以升级')+'</p>'+
-    report+(result!==1 && !report && !notice?.includes('以大欺小')?'<p>试试升级阿橘、调整出场顺序，或换个对手。</p>':'')+
+    report+
     row(btn('返回','close')+btn('成长','go',3)+next)+history)
 }
 function duel(i,direct=false){
@@ -654,6 +654,65 @@ function playNote(index){
   osc.start(t)
   osc.stop(t+.15)
 }
+const pawNames=['左上','右上','左下','右下']
+function recapGrid(size,cell){
+  return '<div class="recap-grid" style="grid-template-columns:repeat('+size+',1fr)">'+
+    Array.from({length:size*size},(_,i)=>'<span>'+cell(i)+'</span>').join('')+'</div>'
+}
+function captureRecap(recap,retry=false){
+  if(!recap)return ''
+  const {mode,round:r,choice}=recap
+  let detail,hint,visual=''
+  if(mode==='guess'){
+    const moves=config.capture.moves,next=moves[(r.answer+1)%3]
+    detail='对手下一招是「'+next+'」，'+(choice===null?'你没来得及出招。':'你出了「'+moves[choice]+'」。')
+    visual='<small>'+r.sequence.map(i=>moves[i]).join(' → ')+' → <b>'+next+'</b></small>'
+    hint='先找循环，再用「'+moves[r.answer]+'」克制「'+next+'」。'
+  }else if(mode==='hide'){
+    const found=r.picked.filter(i=>r.targets.includes(i)).length
+    detail='找到 '+found+'/'+r.targets.length+' 只，误点 '+(r.picked.length-found)+' 次。'
+    visual=recapGrid(r.size,i=>r.targets.includes(i)?r.picked.includes(i)?'✓':'🐱':r.picked.includes(i)?'✕':'·')+
+      '<small>✓ 找到　✕ 误点　🐱 漏找</small>'
+    hint='一行一行记位置，先点最确定的格子。'
+  }else if(mode==='memory'){
+    detail=choice===null?'完成 '+r.count+'/'+r.sequence.length+' 步，下一格是'+pawNames[r.sequence[r.count]]+'。':
+      '第 '+(r.count+1)+' 步应点'+pawNames[r.sequence[r.count]]+'，你点了'+pawNames[choice]+'。'
+    const sequence=r.sequence.map(i=>pawNames[i])
+    visual='<small>正确顺序 · '+sequence.join(' → ')+'</small>'+
+      (choice===null?'':'<small>你的顺序 · '+[...sequence.slice(0,r.count),pawNames[choice]].join(' → ')+'</small>')+
+      recapGrid(2,i=>pawNames[i])+'<button class="full">回放上一题</button>'
+    hint='同一格连亮几次，就要连点几次。'
+  }else if(mode==='trap'){
+    const b=r.board,path=b.lost?r.trail:escapePath(b)
+    detail='用了 '+r.used+'/'+r.budget+' 堵墙。'+(b.lost?'小弟从亮起的出口跑了。':'墙用完了，还留着一条路。')
+    visual=recapGrid(b.size,i=>b.walls.includes(i)?'🧱':i===b.cat&&!b.lost?'🐱':
+      b.exits.includes(i)?path.includes(i)?'<b>🚩</b>':'🚩':path.includes(i)?'🐾':'·')+
+      '<small>🐾 '+(b.lost?'走过的路线':'仍可走的路线')+'　🚩 出口</small>'
+    hint='出口不能堵，先封住'+(b.exits.length>1?'两条路线共用的通道。':'通往旗子的窄路。')
+  }else if(mode==='lure'){
+    if(r.count){
+      detail='连点 '+r.count+'/'+r.need+' 次，还差 '+(r.need-r.count)+' 次。'
+      hint='收杆也算第一次，接着在 '+r.pull/1000+' 秒内连续点满。'
+    }else{
+      detail=choice===null?'错过了 '+r.limit/1000+' 秒的收杆窗口。':'提前收杆了，小弟还没咬球。'
+      hint='试探时别点，看到「咬住了」立即收杆。'
+    }
+  }
+  return '<section class="recap"><b>'+(retry?'上一题复盘':'本局复盘')+'</b><p>'+detail+'</p>'+visual+'<p>'+hint+'</p></section>'
+}
+function bindReplay(recap){
+  if(recap?.mode!=='memory')return
+  const button=modal.querySelector('.recap button')
+  const cells=modal.querySelectorAll('.recap-grid span')
+  button.onclick=()=>{
+    button.disabled=true
+    button.textContent='已回放一次'
+    recap.round.sequence.forEach((i,step)=>{
+      cells[i].animate([{background:'#ffcb45',color:'#442400'},{background:'#ffcb45',color:'#442400'}],
+        {delay:step*650,duration:480})
+    })
+  }
+}
 function showCapture(){
   const d=g.records.capture,{mode,info,round:r}=d
   const moves=config.capture.moves,cat=pool[d.index]
@@ -676,7 +735,10 @@ function showCapture(){
     if(g.records.capture?.round!==r||!area.isConnected)return
     const out=g.captureMove(pool,choice)
     if(!out)return
-    if(out.receipt)return finish(()=>out.receipt,out.win?1:-1,'','',out.win?'':'<small>'+(mode==='trap'?'先观察出口旁边的格子。':'装备重爪可以延长操作时间。')+'</small>')
+    if(out.receipt){
+      finish(()=>out.receipt,out.win?1:-1,'','',captureRecap(out.receipt.recap))
+      return bindReplay(out.receipt.recap)
+    }
     save()
     if(d.round!==r||choice==='ready')return showCapture()
     if(mode==='memory'){
@@ -691,8 +753,9 @@ function showCapture(){
     const time=mode==='trap'?r.budget+' 堵墙 · 不限时':mode==='lure'?'咬住后 '+sec(r.limit)+' 内收杆':
       (r.delay?'观察 '+sec(r.delay)+' · ':'')+'操作 '+sec(r.limit)
     area.innerHTML=(d.feedback?'<p class="warn">'+d.feedback+'</p>':'')+
-      '<b>'+time+'</b><p>剩余补救 '+(info.saves-d.misses)+' 次</p><button class="full cta">准备好了</button>'
-    area.querySelector('button').onclick=()=>{
+      captureRecap(d.recap,true)+'<b>'+time+'</b><p>剩余补救 '+(info.saves-d.misses)+' 次</p><button class="full cta">准备好了</button>'
+    bindReplay(d.recap)
+    area.querySelector('.cta').onclick=()=>{
       if(mode==='memory'&&window.AudioContext){
         try{noteAudio??=new AudioContext();noteAudio.resume().catch(()=>{})}catch{}
       }
@@ -729,7 +792,7 @@ function showCapture(){
     }
   }else if(mode==='memory'){
     const tiles=grid(2,4)
-    tiles.forEach((el,j)=>{el.textContent='🐾';el.setAttribute('aria-label',['左上','右上','左下','右下'][j])})
+    tiles.forEach((el,j)=>{el.textContent='🐾';el.setAttribute('aria-label',pawNames[j])})
     let lastNote=-1
     draw=f=>{
       if(lastNote!==f.flash&&f.flash>=0)playNote(f.flash)
@@ -757,6 +820,7 @@ function showCapture(){
     draw=f=>{
       const bite=f.time>=0
       cue.textContent=r.count?'用力拉！ '+r.count+' / '+r.need:bite?'咬住了！快收杆！':f.fake?'试探…别动':'等小弟咬球'
+      cue.classList.toggle('bite-now',bite&&!r.count)
       board.firstChild.className='wand '+(bite?'bite':f.fake?'feint':'')
       tap.className=bite?'full cta':'full'
       tap.textContent=r.count?'拉！ '+r.count+' / '+r.need:bite?'快收杆！':'收杆'
