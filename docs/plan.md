@@ -2,6 +2,10 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
+## T115 · 第五轮核心玩法模拟评估完成，待真人试玩
+
+[评估与试玩记录单](playability.md)。Node 24.22.3 两组各 50 档长程模拟，另作不结算的换序和换人对照。本地 HTTP demo/index.html，Chromium 320/360px 实点便利店首败和复战。13/50 档无传功仍收到传功建议。仅评估，未改游戏。缺真人试玩与微信真机证据。
+
 ## T114 · v0.9.7.2 已发布，线上复核通过
 
 GitHub Pages main 发布 ff6773e。本地 HTTP、Chromium 156 下 `python tests/core_flow.py` 320/360px 和 `node demo/test.js` 均通过。独立档验证五种单挑重载、放弃与胜利、满员替换、派遣召回、离线暂缓与双倍、立威及入侵。用 3cb0713 的页面生成测试档，换新版后连续刷新两次，等级、余额、猫、阵容、地盘、无尽纪录一致。
