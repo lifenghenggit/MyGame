@@ -533,7 +533,19 @@ function createGame(cfg, random=Math.random) {
   const hasLand=()=>lands.some(l=>l.owned)
   const firstMediumDue=()=>hasLand()&&!totals.medium
   const noMediumOwned=()=>!cats.some(c=>c.grade==='中级')
+  function fillStarter(pool,region){
+    if(hasLand()||region!==0)return 0
+    const need=3-cats.length-pool.filter(Boolean).length
+    let added=0
+    for(let i=0;i<pool.length && added<need;i++){
+      if(pool[i])continue
+      pool[i]=streetCat(false,region)
+      added++
+    }
+    return added
+  }
   function restoreStreet(pool,region){
+    fillStarter(pool,region)
     if(!firstMediumDue())return
     records['dry'+region]=0
     const first=pool.findIndex(c=>c?.grade==='中级')
@@ -683,10 +695,11 @@ function createGame(cfg, random=Math.random) {
       const receipt=encounter(cat,perfect?'perfect':'fight')(win?1:-1,now)
       const replace=!win&&info.rare&&noMediumOwned()
       pool[d.index]=replace?streetCat(true,d.region):null
+      const added=!win&&!info.rare&&fillStarter(pool,d.region)
       const level=prestige().level
       receipt.notice=win?((mode==='direct'?'主动臣服 · ':'')+(perfect?'完美收服！额外 +'+(receipt.reward-info.base)+' 小鱼干':'收服成功')+
         (level>before?' · 威慑提升至 '+cfg.capture.titles[level]:'')):
-        reason+'，'+cat.name+' 逃走了。'+(replace?'新的中级猫已补位。':'下次刷新补位。')+(receipt.reward?'':'失败奖励冷却中。')
+        reason+'，'+cat.name+' 逃走了。'+(replace?'新的中级猫已补位。':added?'已免费补充 '+added+' 只普通猫，继续凑齐 3 只！':'下次刷新补位。')+(receipt.reward?'':'失败奖励冷却中。')
       return {receipt,win,perfect}
     }
     if(mode==='direct')return end(true,info.level===6)
@@ -797,10 +810,26 @@ function createGame(cfg, random=Math.random) {
     mentor()
     return true
   }
-  function formTeam(){
-    // 用粗略战力选人，再安排接力，不读取敌方或模拟战斗。
-    const score=c=>(c.hp+(c.entryShield||0)+4*c.atk+(c.burst||0)+(c.pass||0))*
+  // 换人与一键上阵共用估分，不读取敌方或模拟战斗。
+  const score=c=>(c.hp+(c.entryShield||0)+4*c.atk+(c.burst||0)+(c.pass||0))*
       (({截击:1.35,接棒:1.3,倾囊相授:1.3,传功:1.2,护主:1.15,破甲:1.2})[c.talent]||1)
+  function mediumSwap(cat){
+    if(cat?.grade!=='中级'||!idle(cat)||squad.length<3)return null
+    const weakest=squad.reduce((a,b)=>score(a)<=score(b)?a:b)
+    return score(cat)>score(weakest)?weakest:null
+  }
+  function acceptMedium(cat){
+    if(cat?.grade!=='中级'||!idle(cat))return false
+    if(squad.length<3)squad.push(cat)
+    else{
+      const old=mediumSwap(cat)
+      if(!old)return false
+      squad[squad.indexOf(old)]=cat
+    }
+    trackTasks()
+    return true
+  }
+  function formTeam(){
     const order=c=>({截击:-2,破甲:-1,倾囊相授:1,传功:1,接棒:2})[c.talent]||0
     const team=cats.filter(c=>idle(c)||squad.includes(c)).sort((a,b)=>score(b)-score(a)).slice(0,3)
     team.sort((a,b)=>order(a)-order(b))
@@ -1051,6 +1080,7 @@ function createGame(cfg, random=Math.random) {
     Object.assign(records,data.records)
     Object.assign(totals,data.totals)
     cats.push(...data.cats)
+    if(!noMediumOwned())records.mediumGuided=true
     for(const c of cats)if(c.grade!=='高级' && !c.talent)c.talent=talents[c.id%talents.length]
     const find=id=>cats.find(c=>c.id===id)
     squad.push(...data.squad.map(find))
@@ -1072,7 +1102,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,mediumSwap,acceptMedium,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}

@@ -389,7 +389,7 @@ function street(){
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
     row('<small>'+(g.firstMediumDue()?'首只中级猫保底中':g.batchesLeft(region)!==null?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首次占地必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
-    '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，失败立即换一只。':g.batchesLeft(region)===null?'打赢任意地盘头领，街头就会出现金色中级猫。':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
+    '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，失败立即换一只。':g.batchesLeft(region)===null?'首次占地前，凑不齐 3 只就免费补普通猫。打赢头领后刷新中级猫！':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
     (!g.firstMediumDue()&&g.batchesLeft(region)!==null?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
     prestigePanel()+card('<b>出战顺序</b><p>'+lineup()+'</p><small>阿橘 '+stats(hero)+' · 最后出场</small>')
 }
@@ -591,7 +591,7 @@ function showMeet(i){
   popup('<h2>'+face(c)+' '+c.name+' · '+c.grade+'</h2><p>'+stats(c)+'</p>'+skillInfo(c)+
     '<p>持有同品种 '+g.count(c.name)+'/3 · 满员可替换</p>'+
     '<div class="preview">收服 +'+x.base+' · 完美 +'+x.perfect+' 小鱼干<br>补救 '+x.saves+' 次'+(x.easier?' · 难度降低':'')+(x.punch?' · 重爪 Lv.'+x.punch:'')+'</div>'+
-    '<p>一局定胜负，失败会逃走。'+(x.rare&&g.noMediumOwned()?'当前没有中级猫，逃走立即补位。':'空位等下批刷新。')+'</p>'+
+    '<p>一局定胜负，失败会逃走。'+(x.rare&&g.noMediumOwned()?'当前没有中级猫，逃走立即补位。':g.batchesLeft(region)===null?'凑不齐 3 只时免费补普通猫。':'空位等下批刷新。')+'</p>'+
     (x.direct?'<div class="royal">👑 '+config.capture.titles[x.level]+' · 老大，我跟你混！</div>'+btn('直接收服 +'+(x.level===6?x.perfect:x.base),'direct',i,'full cta'):'')+
     row(btn('返回','close')+btn(x.direct?'亲自挑战':'开始单挑','duel',i,x.direct?'dark':'cta')))
 }
@@ -599,6 +599,18 @@ function bars(pair){
   $('#arena').innerHTML=pair.map(c=>'<div>'+face(c)+'<br><b>'+label(c)+'</b><progress max="'+c.max+'" value="'+c.hp+'"></progress>'+c.hp+' / '+c.max+(c.shield?' · 盾 '+c.shield:'')+'</div>').join('')
 }
 let busy=false
+function mediumGuide(cat){
+  if(cat?.grade!=='中级'||!cats.includes(cat)||g.records.mediumGuided)return ''
+  g.records.mediumGuided=true
+  const title='<b>首只中级猫 · '+label(cat)+'</b>'
+  if(!g.idle(cat))return card(title+'<p>已继承原位置 · '+role(cat)+'</p>')
+  const old=g.mediumSwap(cat)
+  if(!old&&squad.length===3)return card(title+'<p>现有阵容估分更高或相当，建议先保留。可到小弟页试试不同接力顺序。</p>')
+  const delta=n=>n>0?'+'+n:String(n)
+  const hint=old?'建议换下第 '+(squad.indexOf(old)+1)+' 位 '+label(old)+'（'+old.talent+'）。<br>生命 '+delta(cat.hp-old.hp)+' · 攻击 '+delta(cat.atk-old.atk)+
+    '<br>计入天赋和接力专长后估分更高。换下的小弟回到闲置，其他位置不变。':'队伍还有空位，让它上阵试试接力专长。'
+  return card(title+'<p>'+hint+'</p>'+btn(old?'换上 '+cat.name:'立即上阵','mediumJoin',cat.id,'full cta'))
+}
 function finish(settle,result,history='',retry='',report=''){
   g.collect(Date.now())
   const oldLevel=g.prestige().level
@@ -607,15 +619,16 @@ function finish(settle,result,history='',retry='',report=''){
   const level=g.prestige().level
   const notice=(receipt.notice||'')+(level>oldLevel?' · 解锁猫王威慑「'+config.capture.titles[level]+'」'+
     (level===6?'，全城街猫直接臣服并获得完美奖励！':'，到成长页查看特权。'):'')
+  const guide=mediumGuide(recruit)
   if(firstBatch)spawnBatch(firstBatch)
   busy=false
   render()
   if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+history)
-  const next=refreshStreet?btn("看新街猫","go",0,"cta"):recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
+  const next=guide?btn('查看阵容','go',1):refreshStreet?btn("看新街猫","go",0,"cta"):recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
     recruit?btn('调整阵容','go',1,'cta'):retry
   popup('<h2>'+['落败','平局','胜利'][result+1]+' · +'+reward+' 小鱼干</h2>'+
     (notice?'<p>'+notice+'</p>':'')+
-    (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+peers(recruit):'')+
+    (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+guide+peers(recruit):'')+
     '<p>余额 '+g.fish+' · '+(g.fish<g.price()?'升级还差 '+Number((g.price()-g.fish).toFixed(2)):'可以升级')+'</p>'+
     report+(result!==1 && !report && !notice?.includes('以大欺小')?'<p>试试升级阿橘、调整出场顺序，或换个对手。</p>':'')+
     row(btn('返回','close')+btn('成长','go',3)+next)+history)
@@ -907,7 +920,13 @@ document.addEventListener('click',e=>{
     case 'release':{
       const old=cmd==='replace'?c:null
       if(!old&&!confirm('确认放走 '+label(g.pending)+'？无法撤销。'))return decide(pendingSummary,pendingTag)
+      const incoming=g.pending
       if(!g.resolve(old))return decide()
+      const guide=mediumGuide(incoming)
+      if(guide){
+        render(1)
+        return popup(guide+skillInfo(incoming)+btn('返回','close'))
+      }
       return render(1)
     }
     case 'daily':
@@ -915,11 +934,17 @@ document.addEventListener('click',e=>{
       if(!confirm('每天仅一次，落败消耗次数，保底进度不变。挑战 '+l.boss.name+' 和守卫？'))return
       return fight(i,cmd)
     case 'rank': case 'raid': case 'fight': return fight(i,cmd)
+    case 'mediumJoin':
+      if(g.acceptMedium(c))return render(1)
+      break
     case 'join': if(g.idle(c) && squad.length<3) squad.push(c); break
     case 'out': squad.splice(i,1); break
     case 'up': squad.splice(i-1,0,squad.splice(i,1)[0]); break
     case 'drop':
-      if(g.idle(c) && confirm('确定遣散 '+label(c)+'？'+stats(c)+'。无法撤销。')) g.dismiss(c)
+      if(g.idle(c) && confirm('确定遣散 '+label(c)+'？'+stats(c)+'。无法撤销。')){
+        g.dismiss(c)
+        if(!lands.some(l=>l.owned))g.restoreStreet(pool,region)
+      }
       break
     case 'assign':
       return popup('<h2>派往'+l.name+'</h2><p>每 10 秒自动入账。召回后才可上阵。</p>'+

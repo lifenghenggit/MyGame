@@ -1020,3 +1020,55 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   assert.equal(rescued.receipt.reward,8)
   console.log('五种收服、逃跑补位、补救、威慑六阶、重爪、读档与完美奖励通过')
 }
+
+// G84：只补缺口，闲置也计入，首占后停止。
+{
+  const game=createGame(config,()=>.3), pool=game.streetBatch()
+  const keep=pool.slice(3)
+  const lose=i=>{
+    game.startCapture(pool,i,0)
+    return game.captureMove(pool,'quit',1000).receipt
+  }
+  lose(0);lose(1)
+  assert.equal(pool.filter(Boolean).length,3)
+  assert.match(lose(2).notice,/免费补/)
+  assert.deepEqual(pool.slice(3),keep)
+  assert.equal(pool.filter(Boolean).length,3)
+  assert.ok(pool.filter(Boolean).every(c=>c.grade==='普通'))
+  const cat=pool[3]
+  game.encounter(cat)(1);pool[3]=null
+  game.restoreStreet(pool,0)
+  assert.equal(pool.filter(Boolean).length,2)
+  assert.ok(game.dismiss(cat))
+  game.restoreStreet(pool,0)
+  assert.equal(pool.filter(Boolean).length,3)
+  const ids=pool.map(c=>c?.id)
+  game.restoreStreet(pool,0)
+  assert.deepEqual(pool.map(c=>c?.id),ids)
+  game.encounter(game.lands[0])(1)
+  pool.fill(null);pool[0]=game.spawn()
+  lose(0)
+  assert.equal(pool.filter(Boolean).length,0)
+}
+
+// G85：保留其他位置，不替玩家强制换人。
+{
+  const game=createGame(config)
+  const team=[30,10,20].map((hp,i)=>({id:i+1,hp,atk:5,grade:'普通'}))
+  const rookie={id:4,hp:40,atk:10,grade:'中级'}
+  game.cats.push(...team,rookie)
+  game.squad.push(...team)
+  assert.equal(game.mediumSwap(rookie),team[1])
+  assert.deepEqual(game.squad,team)
+  assert.ok(game.acceptMedium(rookie))
+  assert.deepEqual(game.squad,[team[0],rookie,team[2]])
+  assert.ok(game.idle(team[1]))
+  assert.ok(!game.acceptMedium(rookie))
+  game.squad[1]=team[1]
+  rookie.hp=1;rookie.atk=1
+  assert.ok(!game.acceptMedium(rookie))
+  game.squad.pop()
+  assert.ok(game.acceptMedium(rookie))
+  assert.equal(game.squad[2],rookie)
+}
+console.log('首次满编保护与中级猫替换通过')
