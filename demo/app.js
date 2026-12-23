@@ -407,7 +407,9 @@ function street(){
 }
 function leadership(open=false){
   const {title,limit,goals}=g.authority()
-  return '<details '+(open?'open':'')+'><summary>'+title+' · 统治力 '+cats.length+'/'+limit+' · 查看成长</summary>'+
+  const next=goals.find(x=>!x.done)
+  const hint=next?'下次扩容 · '+next.name+' '+next.value+'/'+next.need+'　+'+next.bonus:'扩容已完成'
+  return '<details data-preview="capacity" '+(open?'open':'')+'><summary>'+title+' · 统治力 '+cats.length+'/'+limit+'<small>'+hint+'</small></summary>'+
     '<p>每只占 1 点，同品种最多 3 只。累计收服含放走，达标自动扩容。</p>'+
     goals.map(x=>'<div>'+(x.done?'✓ ':'○ ')+x.name+' '+x.value+'/'+x.need+'　+'+x.bonus+'</div>').join('')+'</details>'
 }
@@ -467,11 +469,17 @@ function synergies(){
   return effects.length?'<small class="trait">接力联动<br>'+effects.join('<br>')+'</small>':''
 }
 function roster(){
-  const team=squad.map((c,i)=>card('<b>'+ (i+1)+'　'+label(c)+'</b>　'+stats(c)+skillInfo(c)+
-    row(btn('前移','up',i,'',!i)+btn('下阵','out',i)))).join('')
+  const team=squad.map((c,i)=>'<div class="teamSlot">'+
+    '<details data-preview="member'+c.id+'"><summary><b>'+(i+1)+'　'+label(c)+'</b> · '+c.talent+
+    '<small>'+stats(c)+'</small></summary>'+skillInfo(c)+'</details>'+
+    btn('前移','up',i,'',!i)+btn('下阵','out',i)+'</div>').join('')
   const retry=rematchTarget?btn('再战 · '+rematchTarget.name,'rematch','','full cta'):''
-  return retry+traitButton()+leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
-    '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 70% / 85%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
+  const recruit=btn('去街头招募','go',0,'full cta')
+  const advice='<details data-preview="rosterHelp"><summary>招募与成长规则</summary>'+
+    '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 70% / 85%。高级猫保底 85%，再按所属地盘立威等级加成。</p></details>'
+  if(!cats.length)return retry+card('<h2>阿橘还缺三个伙伴</h2><p>点街猫赢下单挑，收服后就能上阵。</p>'+recruit)+leadership()+traitButton()+advice
+  return retry+row('<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton())+
+    team+synergies()+leadership()+traitButton()+advice+
     '<h2>未上阵 · 天赋筛选</h2>'+tagged(cats.filter(c=>!squad.includes(c)),rosterTag,'rosterTag',c=>{
       const land=lands.find(l=>l.worker===c)
       return card(face(c)+'　<b>'+label(c)+' · '+c.grade+' '+g.count(c.name)+'/3</b><p>'+stats(c)+'</p>'+
@@ -489,25 +497,32 @@ function replayLabel(l){
   return wait>0?'练习 '+wait+'s':'复战 +'+g.payout(l,'fight',Date.now())
 }
 function territory(){
-  const raids=lands.map((l,i)=>l.raid?btn('! '+l.name+' · '+l.raid+' ›','locateRaid',i):'').join('')
-  return regionBar()+(raids?'<div class="hintList">'+raids+'</div>':'')+'<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2><p>'+lineup()+'</p>'+teamButton()+'<small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'<small>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</small>'+
-    lands.map((l,i)=>{
-      if(l.region!==region)return ''
+  const priority=l=>l.raid?0:l.owned?2:1
+  const order=lands.map((l,i)=>i).filter(i=>lands[i].region===region)
+    .sort((a,b)=>priority(lands[a])-priority(lands[b]))
+  const raids=lands.map((l,i)=>l.raid&&l.region!==region?btn('! '+l.name+' · '+l.raid+' ›','locateRaid',i):'').filter(Boolean)
+  return regionBar()+row('<h2>全城地盘 '+lands.filter(l=>l.owned).length+'/9</h2>'+teamButton())+
+    '<details data-preview="formation"><summary>出战 '+squad.length+'/3 · 查看阵容与装备</summary><p>'+lineup()+'</p><small>阿橘装备 · '+(hero.equipped.map(skillName).join('、')||'暂无，前往成长页装备')+'</small>'+synergies()+'</details>'+
+    (raids.length?'<details><summary>其他区域有 '+raids.length+' 处入侵</summary>'+raids.join('')+'</details>':'')+
+    order.map(i=>{
+      const l=lands[i]
       const fixed=g.permanent(l)
       const boss=g.enemies(l,l.owned&&!fixed?'rank':'fight').at(-1)
       if(!l.owned)return card('<h2>'+l.name+'</h2><p>'+l.guards.length+' 名守卫 → '+boss.name+' · '+stats(boss)+'</p>'+
-        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首次占地免费刷新街头，首只中级猫收服前每批必出。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。','花姐能吸血，集中爆发。','先破盾再接重爪。','在第二击前击败闪电。','破甲可抵消铁壁。','别让白虎在半血下久战。','独眼能再起，留强力队员压轴。'][i]+'</p>'+skillInfo(boss)+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark'))
+        '<p>'+['首战 · 上阵 '+squad.length+'/3。少于 3 只必败，满编必胜！首次占地免费刷新街头，首只中级猫收服前每批必出。','黑仔换敌首击很强，试试截击或护主。','刀哥击杀后变强，试试破甲配合重爪。','花姐能吸血，集中爆发。','先破盾再接重爪。','在第二击前击败闪电。','破甲可抵消铁壁。','别让白虎在半血下久战。','独眼能再起，留强力队员压轴。'][i]+'</p>'+btn('首胜 +'+g.payout(l,'fight')+' · 挑战 '+l.name,'fight',i,'full dark')+
+        '<details data-preview="boss'+i+'"><summary>头领能力</summary>'+skillInfo(boss)+'</details>')
       const raid=l.raid?'<div class="alert"><b>'+l.raid+' 来袭 · '+({黑爪帮:'攻击 +25%',鱼骨帮:'生命 +25%',夜市帮:'多一名打手'}[l.raid])+'</b><p>威望受损，击退得 24 小鱼干，威望回满</p>'+btn('迎战入侵','raid',i,'full cta')+'</div>':''
       return card(row('<h2>'+l.name+'</h2><b>'+(fixed?'永久统治':'立威 '+l.rank+' / 5')+'</b>')+
-        '<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
+        raid+'<div>威望 '+Math.floor(l.fame)+' / 100　<small>'+(fixed?'免受入侵':'每小时 −'+g.decay(l))+'</small><progress max="100" value="'+l.fame+'"></progress></div>'+
         '<p>'+(l.worker?label(l.worker)+' · 每 10 秒 +'+g.revenue(l)+' 小鱼干':'未派遣 · 暂无收入')+'</p>'+
-        (l.worker?skillInfo(l.worker):'')+raid+
-        '<small>每日 · '+l.boss.name+' '+stats(g.enemies(l,'daily').at(-1))+' · 再胜 '+(config.pity-(l.misses||0))+' 次内必得</small>'+
-        btn(g.available(l)?'头领挑战 · '+l.boss.name:'头领挑战 · 明日再来','daily',i,'full',!g.available(l))+
         (fixed?'':'<small>下次立威 · '+boss.name+'　'+stats(boss)+'</small>')+
         row((fixed?'':btn('立威 +'+g.payout(l,'rank'),'rank',i,'dark'))+btn(replayLabel(l),'fight',i)+
-          (l.worker?btn('召回','recall',i):btn('派遣','assign',i,'cta'))))
+          (l.worker?btn('召回','recall',i):btn('派遣','assign',i,'cta')))+
+        (l.worker?skillInfo(l.worker):'')+
+        '<small>每日 · '+l.boss.name+' '+stats(g.enemies(l,'daily').at(-1))+' · 再胜 '+(config.pity-(l.misses||0))+' 次内必得 · 失败消耗今日次数</small>'+
+        btn(g.available(l)?'头领挑战 · '+l.boss.name:'头领挑战 · 明日再来','daily',i,'full',!g.available(l)))
     }).join('')+
+    '<details data-preview="landRules"><summary>收服、每日挑战与立威规则</summary>首胜、立威 3 / 5 级必得头领，击退入侵有 5% 机会。每日挑战敌方血攻为首战的 1.6 倍，胜利 20% 收服，每地最多 5 胜必得。每地每天挑战一次，失败消耗次数。每次立威提升 20% 基础收益，对应头领血攻加成增加 3 个百分点，五级永久统治。</details>'+
     '<details><summary>威望与收益</summary>离线按驻守收益的 50% 结算，最多 8 小时，威望自然流失速度降至 25%，每地至多积压一次入侵。威望 100 / 80 / 50 / 30 / 1 / 0 对应收益 150% / 120% / 100% / 75% / 50% / 20%。入侵每 10～20 分钟随机出现，可先立威再迎战。各地复战每 30 秒可领奖一次，冷却中可免费练习。</details>'+
     (lands.some(l=>l.owned&&!g.permanent(l))?'<details><summary>试玩工具</summary>'+btn('推进威望与入侵 1 小时','advance')+'</details>':'')
 }
@@ -524,7 +539,7 @@ function loadout(){
   const lines=[]
   if(ids.includes('revenge')&&!ids.includes('life'))lines.push('背水一战需要同时装备九条命。')
   if(ids.includes('feast')&&!ids.some(x=>['leech','chain'].includes(x)))lines.push('鲜血盛宴需要偷吃鱼干或乘胜追击提供治疗。')
-  return card('<h2>技能槽 '+ids.length+' / '+g.slots()+'</h2><small>初始 1 格，占领 3、6 块地盘各增加 1 格，最多 3 格。觉醒随技能生效。点击已装备技能可卸下。</small>'+
+  return card('<h2>技能槽 '+ids.length+' / '+g.slots()+'</h2><small>点击技能卸下 · 占地 3、6 块各加一格</small>'+
     '<div class="sockets">'+ids.map(id=>btn((hero.awake?.[id]?'★ ':'')+skillName(id),'remove',id,'dark')).join('')+
     '<span>空槽</span>'.repeat(g.slots()-ids.length)+'</div>'+lines.map(line=>'<small class="warn">'+line+'</small>').join(''))
 }
@@ -535,13 +550,15 @@ function wearButton(id){
 let filter='全部'
 function growth(){
   const gain=g.gains()
-  return growthLinks()+prestigePanel()+card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
-    btn('升级 · '+g.price()+' 小鱼干　血 +'+gain.hp+' / 攻 +'+gain.atk,'train','','full cta',g.fish<g.price()))+
-    loadout()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><small>每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。收服时装备重爪，时限 +10/20/30%，围堵多 1 堵墙，完美奖金 +25/50/75%。觉醒多一次补救，奖金翻倍。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small>'+
-    row(['全部','已学','可提升'].map(x=>btn(x,'filter',x,filter===x?'dark':'')).join(''))+
-    (config.skills.map(skill=>{
-      const {id,name,level,max,current,next,conditions,ready,cost}=g.tier(skill)
-      if(filter==='已学'&&!level || filter==='可提升'&&!ready&&!g.awakening(id).ready)return ''
+  const groups=[[],[],[],[]]
+  for(const skill of config.skills){
+    const t=g.tier(skill)
+    const available=t.ready||g.awakening(t.id).ready
+    if(filter==='已学'&&!t.level || filter==='可提升'&&!available)continue
+    const group=hero.equipped.includes(t.id)?0:available?1:t.level?2:3
+    groups[group].push(t)
+  }
+  function skillCard({id,name,level,max,current,next,conditions,ready,cost}){
       const badge=hero.awake?.[id]?'已觉醒':level===max?'Lv.3 · 已满级':level?'Lv.'+level:'未解锁'
       const action=(cost?'花 '+cost+' 小鱼干':'')+(level?'升级':'解锁')+' '+name
       return card(row('<b>'+name+'</b><b class="badge">'+badge+'</b>')+
@@ -550,7 +567,20 @@ function growth(){
         conditions.map(({title,value,need})=>'<div>'+row('<small>'+title+'</small><small>'+value+' / '+need+'</small>')+
           '<progress max="'+need+'" value="'+Math.min(value,need)+'"></progress></div>').join('')+
         (ready?btn(action,'unlock',id,'full cta'):'')+(level===max?awakeningBox(id):'<details data-preview="'+id+'"><summary>觉醒预览 · '+config.awaken[id].name+'</summary>'+awakeningBox(id)+'</details>'))
-    }).join('')||'<p>暂无匹配技能，切换到「全部」查看解锁条件。</p>')
+  }
+  const titles=['已装备','可学习或提升','已学 · 可装备','未解锁']
+  const sections=groups.map((items,i)=>{
+    if(!items.length)return ''
+    const title=titles[i]+' · '+items.length
+    const cards=items.map(skillCard).join('')
+    return i===3?'<details id="lockedSkills" data-preview="locked"><summary>'+title+' · 查看条件</summary>'+cards+'</details>':
+      '<h3>'+title+'</h3>'+cards
+  }).join('')
+  return card('<h2>'+face(hero)+' 阿橘 Lv.'+hero.level+'</h2><p>'+stats(hero)+'</p>'+
+    btn('升级 · '+g.price()+' 小鱼干　血 +'+gain.hp+' / 攻 +'+gain.atk,'train','','full cta',g.fish<g.price()))+
+    loadout()+growthLinks()+'<h2>主角技能 · 已解锁 '+hero.skills.length+' / '+config.skills.length+'</h2><details data-preview="skillHelp"><summary>技能与收服规则</summary><small>初始 1 格，最多 3 格。觉醒随装备生效。每项最高 3 级。仅重爪扣小鱼干，其他条件累计，遣散不扣。收服时装备重爪，时限 +10/20/30%，围堵多 1 堵墙，完美奖金 +25/50/75%。觉醒多一次补救，奖金翻倍。首胜、立威 3 和 5 级必得头领。每日挑战有独立保底。</small></details>'+
+    row(['全部','已学','可提升'].map(x=>btn(x,'filter',x,filter===x?'dark':'')).join(''))+
+    (sections||'<p>暂无匹配技能，切换到「全部」查看解锁条件。</p>')+prestigePanel()
 }
 function offlineTotal(){
   return Math.round(Object.values(g.bank.items).reduce((a,b)=>a+b,0))
@@ -1099,7 +1129,13 @@ document.addEventListener('click',e=>{
       render(2)
       return fight(Number(index),action)
     }
-    case 'go': return render(i)
+    case 'go':{
+      if(i===2&&page!==2&&b.closest('nav')){
+        const target=lands.find(l=>l.region===region&&l.raid)||lands.find(l=>l.raid)||lands.find(l=>!l.owned)
+        if(target&&g.unlocked(target.region))switchRegion(target.region)
+      }
+      return render(i)
+    }
     case 'offline':return showOffline()
     case 'claim':g.claim();break
     case 'double':return ad(true)

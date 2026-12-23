@@ -13,6 +13,14 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def visible_action(page, cmd):
+    assert page.locator(f'main [data-cmd="{cmd}"]').first.evaluate("""el=>{
+        const r=el.getBoundingClientRect()
+        return r.top>=0 && r.bottom<=document.querySelector('nav').getBoundingClientRect().top
+          && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    }"""), cmd
+
+
 def check_reset(browser, url, width):
     page = browser.new_page(viewport={"width": width, "height": 640})
     page.goto(url)
@@ -25,6 +33,24 @@ def check_reset(browser, url, width):
         }).length>=2
     }""")
     expect(page.locator("#offline")).to_be_hidden()
+    page.click('nav [data-arg="2"]')
+    visible_action(page, "fight")
+    page.click('nav [data-arg="3"]')
+    expect(page.locator("#lockedSkills")).to_have_js_property("open", False)
+    page.click("#lockedSkills summary")
+    expect(page.locator("#lockedSkills .card").first).to_be_visible()
+    page.click('nav [data-arg="0"]')
+    page.evaluate("""()=>{
+        lands.slice(0,4).forEach(l=>l.owned=true)
+        lands[3].raid="黑爪帮"
+    }""")
+    page.click('nav [data-arg="2"]')
+    visible_action(page, "raid")
+    assert page.evaluate("region") == 1
+    page.click(".district summary")
+    page.click('[data-cmd=region][data-arg="0"]')
+    assert page.evaluate("region") == 0
+    page.evaluate("lands.forEach(l=>{l.owned=false;l.raid=null});render(0)")
     page.click("#guide [data-cmd=chapters]")
     expect(page.locator("dialog")).to_contain_text("纪念章")
     page.click("dialog [data-cmd=close]")
@@ -141,10 +167,12 @@ def exercise(browser, url, width):
         win()
         cmd("close")
     tab(1)
+    visible_action(page, "autoTeam")
     cmd("autoTeam")
     team = state()["game"]["squad"]
     assert len(team) == 3
     tab(2)
+    visible_action(page, "fight")
     cmd("fight")
     loc("#skip").click()
     expect(dialog).to_contain_text("胜利")
@@ -153,7 +181,9 @@ def exercise(browser, url, width):
     assert saved["game"]["lands"][0]["owned"]
     assert any(c["name"] == "肥彪" for c in saved["game"]["cats"])
     cmd("close")
-    cmd("fight")
+    visible_action(page, "fight")
+    expect(loc("main [data-cmd=fight]").first).to_have_attribute("data-arg","1")
+    loc('main [data-cmd=fight][data-arg="0"]').click()
     loc("#skip").click()
     expect(loc(".battle-summary")).not_to_contain_text("上次")
     cmd("close")
@@ -257,8 +287,11 @@ def check_battles(browser, url, width):
     expect(summary).not_to_contain_text("上次")
     loc("dialog [data-cmd=close]").click()
     loc('nav [data-arg="3"]').click()
+    loc('[data-cmd=filter][data-arg="可提升"]').click()
     loc("[data-cmd=unlock][data-arg=punch]").click()
     loc("dialog [data-cmd=equip]").click()
+    loc('[data-cmd=filter][data-arg="已学"]').click()
+    expect(loc("main .card [data-cmd=remove][data-arg=punch]").last).to_be_visible()
     throne()
     expect(summary).to_contain_text("重爪")
     hp = summary.locator("tr").filter(has_text="敌方总余血").locator("td").all_text_contents()
