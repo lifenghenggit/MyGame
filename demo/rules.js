@@ -280,7 +280,7 @@ function createGame(cfg, random=Math.random) {
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
   const economy=cfg.economy
-  const records={seen:{},quests:{},traits:{},album:{},kingBest:{},kingCleared:0,endlessBest:0,crowned:false,solo:false,lossAt:0}
+  const records={fur:0,sweaters:0,knitDay:null,seen:{},quests:{},traits:{},album:{},kingBest:{},kingCleared:0,endlessBest:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
   const common=talents.filter(t=>!cfg.exclusive.includes(t))
@@ -359,6 +359,16 @@ function createGame(cfg, random=Math.random) {
       for(const key of Object.keys(records[kind]))if(records[kind][key])seen[kind+':'+key]=true
     }
   }
+  const districtKeys=[cfg.breeds,...cfg.visitors].map((breeds,i)=>[
+    ...breeds.flatMap(([name])=>['普通'+name,'中级'+name]),
+    ...lands.filter(l=>l.region===i).map(l=>'高级'+l.boss.name)
+  ])
+  function albumDistricts(){
+    return districtKeys.map((keys,i)=>{
+      const value=keys.filter(key=>records.album[key]).length
+      return {name:cfg.regions[i],keys,value,need:keys.length,done:value===keys.length,fish:cfg.collection.album.district}
+    })
+  }
   function collection(kind){
     const {each,goals}=cfg.collection[kind]
     const keys=Object.keys(records[kind]).filter(key=>records[kind][key])
@@ -366,6 +376,8 @@ function createGame(cfg, random=Math.random) {
       const value=group==='all'?keys.length:keys.filter(k=>k.startsWith(group)).length
       return {name,value,need,fish,done:value>=need}
     })
+    // 旧档已领金额不变，新增的整区奖励通过差额补领。
+    if(kind==='album')milestones.push(...albumDistricts())
     const total=keys.length*each+milestones.reduce((n,m)=>n+(m.done?m.fish:0),0)
     const paid=records.collected?.[kind]||0
     return {each,milestones,total,paid,due:Math.max(0,total-paid)}
@@ -477,6 +489,7 @@ function createGame(cfg, random=Math.random) {
     }
     if(queue.items.length===events.limit)queue.next=now+draw(events.minMs,events.maxMs)
     queue.items.splice(queue.items.indexOf(event),1)
+    records.fur++
     state.fish=Math.round((state.fish+reward)*100)/100
     return {reward,message}
   }
@@ -512,6 +525,21 @@ function createGame(cfg, random=Math.random) {
     return true
   }
   const day=now=>new Date(now).toDateString()
+  const knitted=(now=Date.now())=>records.knitDay===day(now)
+  function knit(now=Date.now()){
+    if(knitted(now)||records.fur<cfg.knitting.cost)return false
+    records.fur-=cfg.knitting.cost
+    records.knitDay=day(now)
+    records.sweaters++
+    return true
+  }
+  function exchange(){
+    if(!records.sweaters)return 0
+    records.sweaters--
+    const amount=cfg.knitting.reward
+    state.fish=Math.round((state.fish+amount)*100)/100
+    return amount
+  }
   const available=(l,now=Date.now())=>l.owned && l.daily!==day(now)
   function price(){return economy.base+(hero.level-1)*economy.step+Math.floor(economy.curve*Math.max(0,hero.level-5)**2)}
   function slots(){
@@ -550,6 +578,7 @@ function createGame(cfg, random=Math.random) {
     if(!awakening(id)?.ready)return false
     hero.awake??={}
     hero.awake[id]=true
+    records.fur++
     return true
   }
   function recordBattle(key,{frames,result,opponents,formation,equipped,level}){
@@ -581,6 +610,7 @@ function createGame(cfg, random=Math.random) {
     function settle(){
       if(done)return
       done=true
+      records.fur++
       const best=records.endlessBest
       if(score<=best)return {reward:0,headline:score===best?'追平纪录':'挑战结束',notice:'超过 '+best+' 点伤害即可再次领奖。'}
       records.endlessBest=score
@@ -604,10 +634,11 @@ function createGame(cfg, random=Math.random) {
     function settle(){
       if(done)return
       done=true
+      records.fur++
       const win=report.result===1
       if(solo){
         if(win) records.solo=true
-        return {reward:0,notice:win?'一猫镇全城！阿橘独自击败老街三位头领。':'挑战失败，试试觉醒连环重爪。'}
+        return {reward:0,notice:win?'一猫镇全城！阿橘独自击败老街三位头领。':'挑战失败，试试觉醒【技能】-「重爪」。'}
       }
       const remaining=report.frames.at(-1).pair[1].hp
       const damage=king.hp-remaining
@@ -916,6 +947,7 @@ function createGame(cfg, random=Math.random) {
     hero.hp+=gain.hp
     hero.atk+=gain.atk
     hero.level++
+    records.fur++
     mentor()
     return true
   }
@@ -1003,6 +1035,7 @@ function createGame(cfg, random=Math.random) {
     if(!level)hero.skills.push(id)
     hero.ranks??={}
     hero.ranks[id]=level+1
+    records.fur++
     return true
   }
   const permanent=l=>l.rank>=cfg.maxRank
@@ -1093,6 +1126,7 @@ function createGame(cfg, random=Math.random) {
       if(land && !unlocked(target.region))return {reward:0,notice:"请先占领前区全部地盘。"}
       if(state.pending || (action==='daily' && !available(target,now)))return {reward:0,notice:'请先处理新伙伴或检查挑战次数。'}
       if(action==='daily')target.daily=day(now)
+      records.fur++
       const reward=action==='daily'?0:win?payout(target,action,now):now>=records.lossAt?economy.loss:0
       if(!win && reward) records.lossAt=now+economy.cooldown
       if(win && land && target.owned && action==='fight' && reward)target.replayAt=now+economy.cooldown
@@ -1220,7 +1254,7 @@ function createGame(cfg, random=Math.random) {
     offline(data.savedAt,now)
     collect(now)
   }
-  return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,mediumSwap,acceptMedium,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
+  return Object.assign(state,{knitted,knit,exchange,albumDistricts,prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,mediumSwap,acceptMedium,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
     price,payout,awakening,awaken,recordBattle,kingFloor,kingReward,trial,endlessTrial,permanent,progress,tier,unlock,revenue,decay})
 }
 if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}

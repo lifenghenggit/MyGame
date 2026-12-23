@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>猫街 King · v0.9.7.2</title>
+<title>猫街 King · v0.9.8</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -155,8 +155,20 @@ body:has(dialog[open]){overflow:hidden}
 #feedback{position:fixed;z-index:11;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));
   background:#173b32;color:white;box-shadow:0 4px 14px #15291f30;border-radius:14px;font-size:14px;font-weight:650;
   padding:10px 16px;width:max-content;max-width:90vw;pointer-events:none;text-align:center;overflow-wrap:anywhere}
+#furBox{margin-right:auto;text-align:left;padding:3px 8px;line-height:1.35}
+#boxCount{display:block;font-size:12px;color:#79502a}
+#furBox.ready{background:#ffefbf;border-color:#daa83a}
+.wool{background:#f4e9d4;border-radius:14px;padding:14px}
+.wool progress{width:100%;accent-color:#28644b}
+.wool button{margin-top:10px}
+.furGain{display:inline-block;color:#704719;background:#fae9c4;padding:3px 9px;border-radius:10px;font-weight:bold}
+.specimen{display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ded9ca;font-size:13px}
+.specimen small{display:block;color:inherit}
+.specimen.missing .cat{filter:grayscale(1);opacity:.38}
+.specimen.collected{color:#204739}
+.specimen.missing,.specimen.missing b{color:#74736f;font-weight:400}
 </style>
-<header><strong id="profile"></strong><span id="money"></span>
+<header><button id="furBox" data-cmd="furBox" title="猫毛收纳盒"><strong id="profile"></strong><small id="boxCount"></small></button><span id="money"></span>
 <button id="throne" data-cmd="throne">猫王殿</button>
 <button id="settings" popovertarget="preferences" aria-label="设置">⚙</button></header>
 <div id="guide"></div>
@@ -165,9 +177,9 @@ body:has(dialog[open]){overflow:hidden}
 <nav></nav>
 <main></main>
 <footer id="preferences" popover>
-<div class="row"><h1>猫街 <i>King</i></h1>v0.9.7.2<button popovertarget="preferences">关闭</button></div>
+<div class="row"><h1>猫街 <i>King</i></h1>v0.9.8<button popovertarget="preferences">关闭</button></div>
 <p>每 2～5 分钟出现街头奇遇，最多保留 2 件。</p><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <div id="feedback" role="status" aria-live="polite" hidden></div>
 <dialog></dialog>
-<script src="config.js?v=961"></script><script src="rules.js?v=961"></script><script src="app.js?v=972"></script>
+<script src="config.js?v=980"></script><script src="rules.js?v=980"></script><script src="app.js?v=980"></script>
 </html>

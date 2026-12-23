@@ -795,7 +795,7 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   const legacy=createGame(config)
   legacy.restore(JSON.parse(JSON.stringify(city.snapshot(0))),0)
   for(const t of Object.keys(config.talents))legacy.records.traits[t]=true
-  assert.equal(legacy.claimCollection('album'),326)
+  assert.equal(legacy.claimCollection('album'),326+3*config.collection.album.district)
   assert.equal(legacy.claimCollection('traits'),48)
   assert.equal(legacy.claimCollection('album'),0)
   const reload=createGame(config)
@@ -1318,3 +1318,65 @@ console.log('守军强度、街猫成长下限与奇遇生成时定价通过')
   assert.equal(copy.trial(false,6),null)
 }
 console.log('无尽解锁、固定突破奖励、平纪录、读档和 60 拍上限通过')
+
+// G94–95：旧版已领基础图鉴，分区奖励只补差额。每日织衣和兑换分别持久化。
+{
+  const game=createGame(config,()=>.5)
+  const today=new Date(2026,4,1,23,59).getTime(), tomorrow=today+60000
+  assert.equal(game.knit(today),false)
+  assert.equal(game.exchange(),0)
+  assert.equal(game.train(),false)
+  assert.equal(game.unlock('punch'),false)
+  assert.equal(game.records.fur,0)
+  const duel=game.encounter(game.spawn())
+  duel(-1,today);duel(1,today)
+  assert.equal(game.records.fur,1)
+  const group=game.encounter(game.lands[0])
+  group(-1,today);group(-1,today)
+  assert.equal(game.records.fur,2)
+  game.tickEvents(0);game.tickEvents(300000)
+  game.playEvent(1,1);game.playEvent(1,1)
+  assert.equal(game.records.fur,3)
+  game.fish=100
+  assert.ok(game.train())
+  assert.ok(game.unlock('punch'))
+  game.equip('punch')
+  assert.equal(game.records.fur,5)
+  const trial=game.trial()
+  trial.settle();trial.settle()
+  game.records.kingCleared=5
+  const endless=game.endlessTrial()
+  endless.settle();endless.settle()
+  assert.equal(game.records.fur,7)
+  game.records.fur=2*config.knitting.cost+1
+  assert.ok(game.knit(today))
+  assert.equal(game.knit(today),false)
+  const back=createGame(config)
+  back.restore(JSON.parse(JSON.stringify(game.snapshot(today))),today)
+  assert.equal(back.knit(today),false)
+  assert.ok(back.knit(tomorrow))
+  assert.equal(back.records.fur,1)
+  const before=back.fish
+  assert.equal(back.exchange(),config.knitting.reward)
+  assert.equal(back.exchange(),config.knitting.reward)
+  assert.equal(back.exchange(),0)
+  assert.equal(back.fish,before+2*config.knitting.reward)
+  const legacy=JSON.parse(JSON.stringify(city.snapshot(today)))
+  for(const key of ['fur','sweaters','knitDay'])delete legacy.records[key]
+  legacy.records.collected={album:326}
+  const old=createGame(config)
+  old.restore(legacy,today)
+  assert.equal(old.records.fur,0)
+  assert.equal(old.records.sweaters,0)
+  assert.equal(old.claimCollection('album'),3*config.collection.album.district)
+  assert.equal(old.claimCollection('album'),0)
+  const partial=createGame(config)
+  const keys=partial.albumDistricts()[0].keys
+  assert.equal(new Set(keys).size,13)
+  for(const k of keys.slice(1))partial.records.album[k]=true
+  assert.equal(partial.claimCollection('album'),12*2+6+10)
+  partial.records.album[keys[0]]=true
+  assert.equal(partial.claimCollection('album'),2+config.collection.album.district)
+  assert.equal(partial.claimCollection('album'),0)
+  console.log('分区图鉴、旧档补领、猫毛结算、跨日织衣和兑换通过')
+}

@@ -55,7 +55,30 @@ function popup(html){
   if(!modal.open) modal.showModal()
   modal.scrollTop=0
 }
+let boxDay
+function updateBox(){
+  boxDay=g.knitted()
+  const {fur,sweaters}=g.records
+  const ready=!boxDay&&fur>=config.knitting.cost
+  $('#boxCount').textContent=sweaters?'毛衣 ×'+sweaters:ready?'可织毛衣':'猫毛盒 · '+fur+' ›'
+  $('#furBox').classList.toggle('ready',ready||sweaters>0)
+}
+function showBox(message=''){
+  const {cost,reward}=config.knitting
+  const {fur,sweaters}=g.records
+  const done=g.knitted()
+  sheet('猫毛收纳盒',
+    (message?'<p class="preview" role="status">'+message+'</p>':'')+
+    '<section class="wool">'+row('<h2>今日织衣</h2><b>'+fur+' 份猫毛</b>')+
+    '<progress value="'+Math.min(cost,fur)+'" max="'+cost+'"></progress>'+
+    '<small>每件消耗 '+cost+' 份 · 每天限织 1 件</small>'+
+    btn(done?'今天已织好，明天再来':fur<cost?'还差 '+(cost-fur)+' 份猫毛':'织一件毛衣','knit','','full cta',done||fur<cost)+'</section>'+
+    row('<b>毛衣 × '+sweaters+'</b><span>每件 '+reward+' 条小鱼干</span>')+
+    btn('兑换 1 件 · +'+reward+' 小鱼干','exchange','','full dark',!sweaters)+
+    '<small>单挑、团战和奇遇每次结算得 1 份。阿橘升级，以及技能学习、升阶和觉醒也各得 1 份。每天零点恢复织衣机会，猫毛和毛衣都能留到明天。</small>')
+}
 function balance(){
+  updateBox()
   const button=$('#offline')
   button.hidden=button.disabled=!g.bank
   $('#profile').textContent='阿橘 Lv.'+hero.level
@@ -152,7 +175,7 @@ function updateTips(){
   const raids=areas.flatMap(a=>a.raids)
   const newAreas=areas.filter(a=>a.fresh)
   const fresh=growth.filter(h=>h.fresh)
-  tip('nav [data-arg="0"]',page!==0&&(books.album.due||(page!==1&&books.traits.due))&&'reward','有收集奖励待领取')
+  tip('nav [data-arg="0"]',page!==0&&page!==1&&(books.album.due||books.traits.due)&&'reward','有收集奖励待领取')
   tip(page===2?'.district summary':'nav [data-arg="2"]',raids.length?'raid':newAreas.length&&'growth',
     raids.length?raids.join('、')+' 遭到入侵':'新区域 · '+newAreas.map(a=>a.name).join('、'))
   tip('nav [data-arg="3"]',page!==3&&fresh.length&&'growth',fresh.map(h=>h.text).join('、'))
@@ -254,9 +277,10 @@ function openEvent(id){
     btn('开始挑战','startEvent',id,'full cta')
   popup('<h2>'+name+'</h2><p>'+desc+'</p>'+(e.bonus?'<small>成长加成 · '+(e.kind==='market'?'保底基准':'基础奖励')+'已加 '+e.bonus+' 条</small>':'')+actions+btn('稍后再来','close','','full'))
 }
+const furGain='<small class="furGain">猫毛 +1</small>'
 function eventResult(result){
   render()
-  popup('<h2>街头奇遇 · +'+result.reward+' 小鱼干</h2>'+
+  popup('<h2>街头奇遇 · +'+result.reward+' 小鱼干</h2>'+furGain+
     (result.message?'<p>'+result.message+'</p>':'')+'<p>余额 '+g.fish+'</p>'+btn('返回街头','close','','full cta'))
 }
 function fishIcon(whole){
@@ -373,19 +397,28 @@ function readBook(kind){
   else save()
   return fresh
 }
+function books(){
+  return row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39'+prizeLabel('album'),'album')+traitButton())
+}
 function album(received=0){
   const fresh=readBook('album')
   const seen=g.records.album
-  const mark=(quality,name)=>fresh.includes(quality+name)?newTag:seen[quality+name]?'✓':'○'
-  const pages=[config.breeds,...config.visitors].map((breeds,i)=>{
-    const bosses=lands.filter(l=>l.region===i).map(l=>l.boss.name)
-    const score=breeds.reduce((n,[name])=>n+Number(!!seen['普通'+name])+Number(!!seen['中级'+name]),0)+
-      bosses.filter(name=>seen['高级'+name]).length
-    return card('<h2>'+config.regions[i]+' · '+score+'/13</h2>'+
-      breeds.map(([name,color])=>row(face({color})+'<b>'+name+'</b><span>普通 '+mark('普通',name)+'　中级 '+mark('中级',name)+'</span>')).join('')+
-      '<p>头领 · '+bosses.map(name=>name+mark('高级',name)).join('　')+'</p>')
+  const colors=new Map([...config.breeds,...config.visitors.flat(),...lands.map(l=>[l.boss.name,l.boss.color])])
+  const pages=g.albumDistricts().map(({name,keys,value,need,fish,done})=>{
+    const entries=keys.map(key=>{
+      const count=cats.filter(c=>c.grade+c.name===key).length
+      const mark=fresh.includes(key)?newTag:seen[key]?'✓':'○'
+      const breed=key.slice(2)
+      return '<div class="specimen '+(seen[key]?'collected':'missing')+'">'+face({color:colors.get(breed)})+
+        '<div><b>'+breed+'</b><small>'+mark+' '+key.slice(0,2)+'</small></div>'+
+        '<span>'+(seen[key]?'持有 '+count+' 只':'未收集')+'</span></div>'
+    })
+    return card(row('<h2>'+name+'</h2><b>'+value+' / '+need+'</b>')+
+      '<small>'+(done?'✓ 已集齐，计入图鉴奖励':'集齐本区')+' +'+fish+' 小鱼干</small>'+entries.join(''))
   })
-  sheet('猫小弟图鉴 · '+Object.keys(seen).length+'/39','<small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+collectionPanel('album',received)+pages.join(''))
+  sheet('猫小弟图鉴 · '+Object.keys(seen).length+'/39',
+    '<small>✓ 曾收服 · 灰色为未收集。放走或遣散后仍保留图鉴，持有数含上阵和驻守。</small>'+
+    collectionPanel('album',received)+pages.join(''))
 }
 const traitNames=Object.keys(config.talents)
 const traitType=name=>config.workTraits.includes(name)?'驻守':'战斗'
@@ -412,7 +445,7 @@ function street(){
   return regionBar()+'<div id="events">'+eventStrip()+'</div>'+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
-    row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39'+prizeLabel('album'),'album')+traitButton())+
+    books()+
     row('<small>'+(g.firstMediumDue()?'首只中级猫保底中':g.batchesLeft(region)!==null?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首次占地必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
     '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，失败立即换一只。':g.batchesLeft(region)===null?'首次占地前，凑不齐 3 只就免费补普通猫。打赢头领后刷新中级猫！':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
     (!g.firstMediumDue()&&g.batchesLeft(region)!==null?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
@@ -490,9 +523,9 @@ function roster(){
   const recruit=btn('去街头招募','go',0,'full cta')
   const advice='<details data-preview="rosterHelp"><summary>招募与成长规则</summary>'+
     '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 70% / 85%。高级猫保底 85%，再按所属地盘立威等级加成。</p></details>'
-  if(!cats.length)return retry+card('<h2>阿橘还缺三个伙伴</h2><p>点街猫赢下单挑，收服后就能上阵。</p>'+recruit)+leadership()+traitButton()+advice
+  if(!cats.length)return retry+card('<h2>阿橘还缺三个伙伴</h2><p>点街猫赢下单挑，收服后就能上阵。</p>'+recruit)+leadership()+books()+advice
   return retry+row('<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton())+
-    team+synergies()+leadership()+traitButton()+advice+
+    team+synergies()+leadership()+books()+advice+
     '<h2>未上阵 · 天赋筛选</h2>'+tagged(cats.filter(c=>!squad.includes(c)),rosterTag,'rosterTag',c=>{
       const land=lands.find(l=>l.worker===c)
       return card(face(c)+'　<b>'+label(c)+' · '+c.grade+' '+g.count(c.name)+'/3</b><p>'+stats(c)+'</p>'+
@@ -681,10 +714,10 @@ function finish(settle,result,history='',retry='',report=''){
   if(firstBatch)spawnBatch(firstBatch)
   busy=false
   render()
-  if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+report+history)
+  if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b>'+furGain+'<p>'+notice+'</p>'+report+history)
   const next=guide?btn('查看阵容','go',1):refreshStreet?btn("看新街猫","go",0,"cta"):recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
     recruit?btn('调整阵容','go',1,'cta'):retry
-  popup('<h2>'+(receipt.headline||['落败','平局','胜利'][result+1])+' · +'+reward+' 小鱼干</h2>'+
+  popup('<h2>'+(receipt.headline||['落败','平局','胜利'][result+1])+' · +'+reward+' 小鱼干</h2>'+furGain+
     (notice?'<p>'+notice+'</p>':'')+
     report+
     (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+guide+peers(recruit):'')+
@@ -967,21 +1000,26 @@ function fight(i,action){
 function battleAdvice({frames,result},key){
   if(result===1)return ''
   const last=frames.at(-1).pair[1]
-  if(key==='solo')return '<p>单猫挑战仅阿橘出战，试试九条命或连环重爪。</p>'
+  const talent=name=>'【天赋】-「'+name+'」'
+  const skillTag=name=>'【技能】-「'+name+'」'
+  if(key==='solo')return '<p>单猫挑战仅阿橘出战。可在成长页查看'+skillTag('九条命')+'的复活效果。</p>'
   const donor=squad.find(c=>['传功','倾囊相授'].includes(c.talent))
   const receiver=squad.find(c=>c.talent==='接棒')
+  const available=name=>cats.find(c=>c.talent===name&&(g.idle(c)||squad.includes(c)))
+  const shield=available('护主'),block=available('截击'),breaker=available('破甲')
   const advice=frames.some(f=>f.notes.some(n=>n.includes('以大欺小')))||key==='fight:0'&&!lands[0].owned&&squad.length<3?'纸箱巷首战需要 3 只小弟，满编再来。':
-    donor&&receiver&&squad.indexOf(donor)+1!==squad.indexOf(receiver)?
-      '试把'+label(donor)+'排在'+label(receiver)+'前一位，让传攻和接棒叠加。':
-    squad[0]?.talent==='接棒'?'首发无法触发接棒，把'+label(squad[0])+'往后移一位。':
-    frames.some(f=>f.pair[1].name==='黑仔'&&!f.pair[0].hp&&f.notes.some(n=>n.includes('偷袭')))?'黑仔换敌时会偷袭，试试用截击挡住第一击。':
     !squad.length?'阿橘独自上阵，先带上小弟分担伤害。':
-    !last.hp?'双方同时退场，试试护主给阿橘加盾。':
-    last.hp<=hero.atk?'对手残血，试试护主或九条命，让阿橘多撑一拍。':
-    frames.some(f=>f.notes.some(n=>n.includes('干饭时间')))?'肥彪在回血，试试破甲配合重爪。':
-    donor&&receiver?'已经排好传功和接棒，试试用截击挡住对方首击。':'试试把传功排在主力前一位，集中提高后手攻击。'
+    donor&&receiver&&squad.indexOf(donor)+1!==squad.indexOf(receiver)?
+      '把'+label(donor)+'的'+talent(donor.talent)+'排在'+label(receiver)+'的'+talent('接棒')+'前一位，叠加攻击。':
+    squad[0]?.talent==='接棒'?'首发无法触发'+talent('接棒')+'，把'+label(squad[0])+'往后移一位。':
+    block&&frames.some(f=>f.notes.some(n=>n.includes('偷袭')))?'黑仔换敌时会偷袭，试试用'+label(block)+'的'+talent('截击')+'挡住首击。':
+    shield&&last.hp<=hero.atk?'对手只剩少量生命，可用'+label(shield)+'的'+talent('护主')+'为阿橘加盾。':
+    breaker?'让'+label(breaker)+'用'+talent('破甲')+'削弱对手，再由后手追击。':
+    donor&&receiver?'已经排好'+talent(donor.talent)+'和'+talent('接棒')+'，可再提升阿橘的攻击。':
+    donor?'把'+label(donor)+'排在主力前一位，用'+talent(donor.talent)+'提高后手攻击。':
+    g.fish>=g.price()?'小鱼干足够升级阿橘，提升血量和攻击后再战。':'到街头收服新伙伴，或积攒小鱼干升级阿橘。'
   const skill=config.skills.find(k=>g.tier(k).ready)
-  return '<p class="advice">'+advice+(skill?' 成长页可提升「'+skill[1]+'」。':'')+'</p>'+
+  return '<p class="advice">'+advice+(skill?' 成长页可'+(hero.skills.includes(skill[0])?'提升':'学习')+skillTag(skill[1])+'。':'')+'</p>'+
     btn('调整阵容','adjust',key,'full dark')
 }
 function battleSkills(s){
@@ -1083,6 +1121,17 @@ document.addEventListener('click',e=>{
   feedback()
   modal.close()
   switch(cmd){
+    case 'furBox':return showBox()
+    case 'knit':{
+      const made=g.knit()
+      render()
+      return showBox(made?'织好了一件毛衣！':'')
+    }
+    case 'exchange':{
+      const amount=g.exchange()
+      render()
+      return showBox(amount?'已兑换 +'+amount+' 小鱼干 · 余额 '+g.fish:'')
+    }
     case 'tips':$('#preferences').hidePopover();return explainTips()
     case 'locateRaid':
       if(!l?.raid)return render()
@@ -1124,7 +1173,7 @@ document.addEventListener('click',e=>{
       if(g.awaken(arg)){
         render()
         const a=g.awakening(arg)
-        return popup('<h2>觉醒 · '+a.name+'</h2><p>'+a.desc+'</p>'+row(btn('收下','close')+btn('猫王殿','throne','','cta')))
+        return popup('<h2>觉醒 · '+a.name+'</h2>'+furGain+'<p>'+a.desc+'</p>'+row(btn('收下','close')+btn('猫王殿','throne','','cta')))
       }
       break
     case 'adjust':{
@@ -1225,11 +1274,11 @@ document.addEventListener('click',e=>{
         render()
         const skill=config.skills.find(s=>s[0]===arg)
         const t=g.tier(skill)
-        return popup('<h2>'+t.name+' · Lv.'+t.level+'</h2><p>'+t.current+'</p>'+
+        return popup('<h2>'+t.name+' · Lv.'+t.level+'</h2>'+furGain+'<p>'+t.current+'</p>'+
           (t.next?'<small>下一级 · '+t.next+'</small>':'<b>已满级</b>')+(hero.equipped.includes(arg)?'<small>当前已装备</small>':wearButton(arg))+btn('收下','close','','full cta'))
       }
       break
-    case 'train':if(g.train())feedback('阿橘升至 Lv.'+hero.level+' · '+stats(hero));break
+    case 'train':if(g.train())feedback('阿橘升至 Lv.'+hero.level+' · '+stats(hero)+' · 猫毛 +1');break
   }
   render()
 })
@@ -1244,6 +1293,7 @@ function resume(){
   g.offline(hiddenAt,Date.now())
   hiddenAt=null
   g.tickEvents(Date.now())
+  if(modal.open&&modal.querySelector('[data-cmd=knit]'))showBox()
   returnNotice=!!g.bank
   render()
   if(returnNotice)showOffline()
@@ -1253,6 +1303,10 @@ window.addEventListener('pagehide',pause)
 window.addEventListener('pageshow',resume)
 setInterval(()=>{
   if(hiddenAt!==null)return
+  if(boxDay!==g.knitted()){
+    updateBox()
+    if(modal.open&&modal.querySelector('[data-cmd=knit]'))showBox()
+  }
   if(returnNotice)showOffline()
   const before=g.fish, now=Date.now()
   if(g.tickEvents(now)){

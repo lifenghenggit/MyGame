@@ -21,6 +21,45 @@ def visible_action(page, cmd):
     }"""), cmd
 
 
+def check_collection(browser, url, width):
+    page = browser.new_page(viewport={"width": width, "height": 640})
+    page.set_default_timeout(4000)
+    page.goto(url)
+    loc = page.locator
+    loc("#furBox").click()
+    expect(loc("[data-cmd=knit]")).to_be_disabled()
+    loc("dialog [data-cmd=close]").click()
+    page.evaluate("""()=>{
+      for(let i=0;i<2;i++)g.encounter({...g.spawn(),grade:'普通',name:'狸花'})(1)
+      for(const key of g.albumDistricts()[0].keys)g.records.album[key]=true
+      g.records.fur=config.knitting.cost*2
+      render(1)
+    }""")
+    loc("main [data-cmd=album]").click()
+    expect(loc(".specimen.missing")).to_have_count(26)
+    expect(loc(".specimen.collected").filter(has_text="狸花").first).to_contain_text("持有 2 只")
+    expect(loc("dialog")).to_contain_text("13 / 13")
+    assert loc("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
+    before = page.evaluate("g.fish")
+    loc("dialog [data-cmd=collection]").click()
+    assert page.evaluate("g.fish") == before + 72
+    loc("dialog [data-cmd=close]").click()
+    loc("#furBox").click()
+    loc("[data-cmd=knit]").click()
+    expect(loc("[data-cmd=knit]")).to_be_disabled()
+    page.reload()
+    loc("#furBox").click()
+    expect(loc("[data-cmd=knit]")).to_be_disabled()
+    loc("[data-cmd=exchange]").click()
+    expect(loc("[data-cmd=exchange]")).to_be_disabled()
+    page.reload()
+    assert page.evaluate("g.fish") == before + 172
+    assert page.evaluate("g.records.fur===12 && !g.records.sweaters && !g.collection('album').due")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.close()
+    print(f"{width}px 街区图鉴与织衣兑换通过")
+
+
 def check_reset(browser, url, width):
     page = browser.new_page(viewport={"width": width, "height": 640})
     page.goto(url)
@@ -266,6 +305,9 @@ def check_battles(browser, url, width):
     loc("#skip").click()
     summary = loc(".battle-summary")
     expect(summary).to_contain_text("截击")
+    expect(loc("dialog .advice")).to_contain_text("【天赋】-「传功」")
+    expect(loc("dialog .furGain")).to_contain_text("猫毛 +1")
+    assert page.evaluate("g.records.fur") == 4
     expect(summary).not_to_contain_text("上次")
     loc("dialog [data-cmd=adjust]").click()
     loc('[data-cmd=up][data-arg="2"]').click()
@@ -491,6 +533,7 @@ if __name__ == "__main__":
             browser = pw.chromium.launch(executable_path=which("chromium"))
             for width in (320, 360):
                 url = f"http://127.0.0.1:{server.server_port}/"
+                check_collection(browser, url, width)
                 check_reset(browser, url, width)
                 check_tower(browser, url, width)
                 check_battles(browser, url, width)
