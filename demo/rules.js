@@ -273,7 +273,7 @@ function createGame(cfg, random=Math.random) {
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
   const economy=cfg.economy
-  const records={seen:{},quests:{},traits:{},album:{},best:0,crowned:false,solo:false,lossAt:0}
+  const records={seen:{},quests:{},traits:{},album:{},kingBest:{},kingCleared:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
   const common=talents.filter(t=>!cfg.exclusive.includes(t))
@@ -382,8 +382,9 @@ function createGame(cfg, random=Math.random) {
       const types=Object.keys(events.types).filter(k=>k!=='market'||lands.some(l=>l.worker))
       const kind=types[draw(0,types.length-1)]
       const [,,low,high]=events.types[kind]
-      const rewards=Array.from({length:kind==='box'?3:1},()=>draw(low,high))
-      queue.items.push({id:++queue.serial,kind,rewards,slot:draw(0,2)})
+      const bonus=Math.floor(price()*events.trainingShare)
+      const rewards=Array.from({length:kind==='box'?3:1},()=>draw(low,high)+bonus)
+      queue.items.push({id:++queue.serial,kind,rewards,bonus,slot:draw(0,2)})
       queue.next+=draw(events.minMs,events.maxMs)
     }
     return queue.items.length!==before
@@ -564,9 +565,15 @@ function createGame(cfg, random=Math.random) {
     history[key]={signature,current}
     return {current,previous,damage,total:opponents.length}
   }
-  function trial(solo=false){
+  const kingReward=floor=>economy.crown*floor
+  function kingFloor(){
+    return Math.min(records.kingCleared+1,cfg.monarchs.length)
+  }
+  function trial(solo=false,floor=kingFloor()){
     if(solo && !records.crowned)return null
-    const enemies=solo?lands.slice(0,3).map(l=>l.boss):[cfg.monarch]
+    if(!solo&&(!Number.isInteger(floor)||floor<1||floor>kingFloor()))return null
+    const king=cfg.monarchs[floor-1]
+    const enemies=solo?lands.slice(0,3).map(l=>l.boss):[king]
     const report=battle(solo?[hero]:[...squad,hero],enemies)
     let done=false
     function settle(){
@@ -578,12 +585,17 @@ function createGame(cfg, random=Math.random) {
         return {reward:0,notice:win?'一猫镇全城！阿橘独自击败老街三位头领。':'挑战失败，试试觉醒连环重爪。'}
       }
       const remaining=report.frames.at(-1).pair[1].hp
-      const damage=cfg.monarch.hp-remaining
-      records.best=Math.max(records.best,damage)
-      const reward=win&&!records.crowned?economy.crown:0
-      if(win)records.crowned=true
+      const damage=king.hp-remaining
+      const best=records.kingBest[floor]=Math.max(records.kingBest[floor]||0,damage)
+      if(!win)return {reward:0,notice:'第 '+floor+' 层 · 猫王剩余 '+remaining+' 血，本层最佳伤害 '+best+'。'}
+      if(floor<=records.kingCleared)return {reward:0,notice:'第 '+floor+' 层复战胜利，首通奖励已领取。'}
+      records.kingCleared=floor
+      records.crowned=true
+      const reward=kingReward(floor)
       state.fish+=reward
-      return {reward,notice:win?'加冕猫街 King！已解锁「一猫镇全城」。':'猫王剩余 '+remaining+' 血 · 最佳伤害 '+records.best+'。试试把传功放在阿橘前面。'}
+      const crown=floor===1?'加冕猫街 King！解锁「一猫镇全城」。':''
+      const next=floor===cfg.monarchs.length?'猫王殿全部通关！':'第 '+(floor+1)+' 层已开放！'
+      return {reward,notice:crown+'第 '+floor+' 层首通，'+next}
     }
     return {...report,settle}
   }
@@ -862,7 +874,7 @@ function createGame(cfg, random=Math.random) {
         }
         continue
       }
-      const floor=cat.grade==='中级'?75:60
+      const floor=cfg.streetFloor[cat.grade]??cfg.streetFloor.普通
       cat.hp=Math.max(cat.hp,percent(hero.hp,floor))
       cat.atk=Math.max(cat.atk,percent(hero.atk,floor))
       rareSkill(cat)
@@ -973,7 +985,10 @@ function createGame(cfg, random=Math.random) {
     l.next=now+60000*(l.worker?.talent==='威慑'?1.5:1)*Math.floor(cfg.raidMin+random()*(cfg.raidMax-cfg.raidMin+1))
   }
   function enemies(l,action='fight'){
-    const power=action==='daily'?cfg.dailyPower:action==='rank'?1+.35*(l.rank+1):action==='raid'?1+.2*l.rank:1
+    const scale=cfg.defenseScale[lands.indexOf(l)]??1
+    // 立威从本地守军强度逐级过渡到原五级上限，避免后期重复放大。
+    const power=action==='rank'?scale+(1+.35*cfg.maxRank-scale)*(l.rank+1)/cfg.maxRank:
+      scale*(action==='daily'?cfg.dailyPower:action==='raid'?1+.2*l.rank:1)
     const raid=action==='raid'
     const attack=raid && l.raid==='黑爪帮'?1.25:1
     const health=raid && l.raid==='鱼骨帮'?1.25:1
@@ -1150,6 +1165,12 @@ function createGame(cfg, random=Math.random) {
   function restore(data,now){
     Object.assign(hero,data.hero)
     Object.assign(records,data.records)
+    // 旧版加冕只对应第一层，迁移不发奖励，未加冕的最佳伤害也保留。
+    if(!data.records.kingBest){
+      records.kingCleared=records.crowned?1:0
+      records.kingBest={1:records.crowned?cfg.monarchs[0].hp:records.best||0}
+      delete records.best
+    }
     Object.assign(totals,data.totals)
     cats.push(...data.cats)
     if(!noMediumOwned())records.mediumGuided=true
@@ -1175,6 +1196,6 @@ function createGame(cfg, random=Math.random) {
     collect(now)
   }
   return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,mediumSwap,acceptMedium,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
-    price,payout,awakening,awaken,recordBattle,trial,permanent,progress,tier,unlock,revenue,decay})
+    price,payout,awakening,awaken,recordBattle,kingFloor,kingReward,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}

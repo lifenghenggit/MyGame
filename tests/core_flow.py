@@ -213,6 +213,63 @@ def check_battles(browser, url, width):
     print(f"{width}px 换序翻盘、读档、每日挑战和重爪对照通过")
 
 
+def check_tower(browser, url, width):
+    page = browser.new_page(viewport={"width": width, "height": 640})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(3000)
+    page.goto(url)
+    loc = page.locator
+    loc("#throne").click()
+    expect(loc("[data-cmd=floor]")).to_have_count(5)
+    expect(loc('[data-cmd=floor][data-arg="2"]')).to_be_disabled()
+    page.evaluate("Object.assign(hero,{hp:10000,atk:3000})")
+
+    def fight():
+        loc("[data-cmd=monarch]").click()
+        loc("#skip").click()
+
+    # 首战打穿。第二层改成只能打一次，验证失败重试和跨层战报。
+    fight()
+    expect(loc("dialog")).to_contain_text("加冕")
+    assert page.evaluate("g.fish") == 100
+    loc("[data-cmd=floor]").click()
+    expect(loc(".royal")).to_contain_text("第 2 层")
+    expect(loc("[data-cmd=solo]")).to_be_visible()
+    page.evaluate("hero.hp=100")
+    fight()
+    expect(loc(".battle-summary")).not_to_contain_text("上次")
+    loc("dialog [data-cmd=adjust]").click()
+    loc("[data-cmd=rematch]").click()
+    loc("#skip").click()
+    expect(loc(".battle-summary")).to_contain_text("上次")
+    page.reload()
+    loc("#throne").click()
+    expect(loc(".royal")).to_contain_text("3000 / 3450")
+    loc('[data-cmd=floor][data-arg="1"]').click()
+    page.evaluate("hero.hp=10000")
+    fight()
+    expect(loc("dialog")).to_contain_text("复战胜利")
+    assert page.evaluate("g.fish") == 100
+    loc("dialog [data-cmd=close]").click()
+    page.evaluate("Object.assign(hero,{hp:10000,atk:10000})")
+    for n in range(2, 6):
+        loc("#throne").click()
+        expect(loc(".royal")).to_contain_text(f"第 {n} 层")
+        assert loc("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
+        fight()
+        assert page.evaluate("g.records.kingCleared") == n
+        loc("dialog [data-cmd=close]").click()
+    page.reload()
+    loc("#throne").click()
+    expect(loc(".royal")).to_contain_text("全部通关")
+    fight()
+    assert page.evaluate("g.fish") == 1500
+    assert not errors, errors
+    page.close()
+    print(f"{width}px 五层首通、失败重试、重载和复战通过")
+
+
 def check_recaps(browser, url, width):
     page = browser.new_page(viewport={"width": width, "height": 640}, reduced_motion="reduce")
     errors = []
@@ -302,6 +359,7 @@ if __name__ == "__main__":
             browser = pw.chromium.launch(executable_path=which("chromium"))
             for width in (320, 360):
                 url = f"http://127.0.0.1:{server.server_port}/"
+                check_tower(browser, url, width)
                 check_battles(browser, url, width)
                 check_recaps(browser, url, width)
                 exercise(browser, url, width)

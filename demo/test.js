@@ -254,7 +254,7 @@ while(run.trial().result!==1){
 const final=run.trial()
 assert.equal(final.settle().reward,100)
 assert.equal(final.settle(),undefined)
-assert.equal(run.trial().settle().reward,0)
+assert.equal(run.trial(false,1).settle().reward,0)
 assert.equal(run.trial(true).result,1)
 run.trial(true).settle()
 const save=createGame(config)
@@ -1184,3 +1184,93 @@ console.log('战报、接力联动、复活和同敌复战记录通过')
   const revived=battle([h],[c(60,30)])
   assert.match(revived.frames[1].effects.join(' '),/背水一战.*\+4/)
 }
+
+// G90：封锁越层、按层结算、旧档迁移。
+{
+  const game=createGame(config)
+  assert.equal(config.monarchs.length,5)
+  assert.equal(game.kingFloor(),1)
+  for(const n of [-1,0,1.5,2,6,NaN])assert.equal(game.trial(false,n),null)
+  const loss=game.trial()
+  loss.settle()
+  assert.equal(game.records.kingBest[1],8)
+  assert.equal(game.records.crowned,false)
+  game.hero.hp=100000
+  game.hero.atk=100000
+  let balance=0
+  for(let n=1;n<=5;n++){
+    const boss=config.monarchs[n-1],last=config.monarchs[n-2]
+    if(last)assert.ok(boss.hp>last.hp&&boss.atk>last.atk)
+    assert.equal(game.kingFloor(),n)
+    const first=game.trial(),stale=game.trial()
+    assert.equal(first.frames[0].pair[1].max,boss.hp)
+    assert.equal(first.settle().reward,n*100)
+    assert.equal(first.settle(),undefined)
+    assert.equal(stale.settle().reward,0)
+    assert.equal(game.trial(false,n).settle().reward,0)
+    assert.equal(game.records.kingBest[n],boss.hp)
+    assert.equal(game.records.kingBest[n+1],undefined)
+    assert.equal(game.records.kingCleared,n)
+    assert.ok(game.records.crowned&&game.trial(true))
+    balance+=100*n
+    assert.equal(game.fish,balance)
+    assert.equal(game.prestige().level,6)
+  }
+  const copy=createGame(config)
+  copy.restore(JSON.parse(JSON.stringify(game.snapshot(100))),100)
+  assert.equal(copy.kingFloor(),5)
+  assert.equal(copy.trial().settle().reward,0)
+  assert.deepEqual(copy.records.kingBest,game.records.kingBest)
+  for(const crowned of [true,false]){
+    const legacy=createGame(config).snapshot(0)
+    delete legacy.records.kingBest
+    delete legacy.records.kingCleared
+    Object.assign(legacy.records,{crowned,solo:crowned,best:crowned?2950:88})
+    const resumed=createGame(config)
+    resumed.restore(legacy,0)
+    assert.equal(resumed.kingFloor(),crowned?2:1)
+    assert.equal(resumed.records.kingBest[1],legacy.records.best)
+    assert.equal(resumed.records.solo,crowned)
+    assert.equal(resumed.fish,0)
+    if(crowned){
+      resumed.trial().settle()
+      assert.equal(resumed.records.kingBest[2],8)
+      assert.equal(resumed.records.kingBest[1],2950)
+      assert.equal(resumed.records.kingCleared,1)
+    }
+  }
+}
+console.log('五层猫王、旧档加冕、分层最佳伤害与防重领通过')
+{
+  const game=createGame(config,()=>0)
+  const port=game.lands[2]
+  assert.equal(game.enemies(port).at(-1).hp,339)
+  assert.equal(port.boss.hp,470)
+  for(const land of game.lands){
+    let prior=game.enemies(land).at(-1)
+    for(land.rank=0;land.rank<config.maxRank;land.rank++){
+      const next=game.enemies(land,'rank').at(-1)
+      assert.ok(next.hp>prior.hp&&next.atk>prior.atk)
+      prior=next
+    }
+    assert.equal(prior.hp,Math.ceil(land.boss.hp*2.75))
+    assert.equal(prior.atk,Math.ceil(land.boss.atk*2.75))
+  }
+  const a=game.spawn(),b=game.spawn()
+  b.grade='中级'
+  game.cats.push(a,b)
+  game.hero.hp=95
+  game.hero.atk=29
+  game.hero.level=30
+  game.fish=game.price()
+  game.train()
+  assert.deepEqual([a.hp,b.hp],[70,85])
+  game.tickEvents(0)
+  game.tickEvents(120000)
+  const e=game.records.events.items[0]
+  assert.equal(e.rewards[0],3+Math.floor(game.price()*.05))
+  const old=e.rewards[0]
+  game.hero.level++
+  assert.equal(e.rewards[0],old)
+}
+console.log('守军强度、街猫成长下限与奇遇生成时定价通过')

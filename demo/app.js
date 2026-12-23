@@ -174,7 +174,9 @@ function render(next=page){
   if(page===0||page===2)g.viewHints('area',region)
   balance()
   $('#guide').innerHTML=taskGuide()
-  $('#throne').textContent=g.records.solo?'♛ 一猫镇全城 · 已征服':g.records.crowned?'♛ 猫街 King · 单猫挑战':'♛ 挑战猫王 · 最佳伤害 '+g.records.best+' / '+config.monarch.hp
+  const floor=g.kingFloor(),count=config.monarchs.length
+  $('#throne').textContent=g.records.kingCleared===count?'♛ 猫王殿 · 全部通关 '+count+'/'+count:
+    '♛ 猫王殿 · 第 '+floor+'/'+count+' 层 · 最佳伤害 '+(g.records.kingBest[floor]||0)+' / '+config.monarchs[floor-1].hp
   $('nav').innerHTML=tabs.map((n,i)=>btn(i===0&&page!==0&&g.records.events.items.length?'街头 ✦':n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
   if(page===3&&!modal.open&&!document.hidden&&!$('details[data-preview="growthLinks"]'))g.viewHints('growth')
@@ -224,12 +226,12 @@ function openEvent(id){
   const guide={
     fish:mini.hunt.limit/1000+' 秒内找出 '+mini.hunt.count+' 条，点错扣 '+mini.hunt.penalty/1000+' 秒。',
     mouse:'展示后交换 '+mini.shuffle.steps+' 次，认准位置再选。',
-    market:mini.sale.rounds+' 轮，每轮拍铃一次。收益为全城约一分钟驻守收入的 50%～125%，基准至少 4 条。'
+    market:mini.sale.rounds+' 轮，每轮拍铃一次。收益为全城约一分钟驻守收入的 50%～125%，基准至少 '+e.rewards[0]+' 条。'
   }
   const actions=e.kind==='box'?row([0,1,2].map(i=>btn('📦 '+(i+1),'playEvent',id+','+i,'cta')).join('')):
     '<div class="preview">'+guide[e.kind]+'</div><small>每件奇遇只结算一次，离开后计时继续。失误也有保底。</small>'+
     btn('开始挑战','startEvent',id,'full cta')
-  popup('<h2>'+name+'</h2><p>'+desc+'</p>'+actions+btn('稍后再来','close','','full'))
+  popup('<h2>'+name+'</h2><p>'+desc+'</p>'+(e.bonus?'<small>成长加成 · '+(e.kind==='market'?'保底基准':'基础奖励')+'已加 '+e.bonus+' 条</small>':'')+actions+btn('稍后再来','close','','full'))
 }
 function eventResult(result){
   render()
@@ -461,7 +463,7 @@ function roster(){
     row(btn('前移','up',i,'',!i)+btn('下阵','out',i)))).join('')
   const retry=rematchTarget?btn('再战 · '+rematchTarget.name,'rematch','','full cta'):''
   return retry+traitButton()+leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
-    '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 60% / 75%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
+    '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 70% / 85%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
     '<h2>未上阵 · 天赋筛选</h2>'+tagged(cats.filter(c=>!squad.includes(c)),rosterTag,'rosterTag',c=>{
       const land=lands.find(l=>l.worker===c)
       return card(face(c)+'　<b>'+label(c)+' · '+c.grade+' '+g.count(c.name)+'/3</b><p>'+stats(c)+'</p>'+
@@ -848,21 +850,36 @@ function showCapture(){
   }
   loop()
 }
-function throne(){
-  const {crowned,solo,best}=g.records
-  popup('<div class="royal">'+face(config.monarch)+'<h2>'+(crowned?'阿橘已加冕':'初代猫王')+'</h2><p>'+stats(config.monarch)+'</p>'+
-    '<progress max="'+config.monarch.hp+'" value="'+best+'"></progress><p>最佳伤害 '+best+' / '+config.monarch.hp+'</p></div>'+
-    '<p>'+lineup()+'</p><small>先征服三区，练出双觉醒再来挑战。开局也可试打。首胜 +100 小鱼干，解锁单猫挑战。落败不扣资源，无保底。</small>'+
-    btn(crowned?'再战猫王':'挑战初代猫王','monarch','','full cta')+
-    (crowned?'<p>老街挑战 · 阿橘独自连续挑战肥彪、黑仔、刀哥，胜者保留余血。</p>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
+function throne(floor=g.kingFloor()){
+  const {kingCleared,kingBest,crowned,solo}=g.records
+  const count=config.monarchs.length,king=config.monarchs[floor-1]
+  if(!king||floor>g.kingFloor())return
+  const best=kingBest[floor]||0,cleared=floor<=kingCleared
+  const tabs=config.monarchs.map((_,i)=>{
+    const n=i+1,locked=n>g.kingFloor()
+    const status=locked?'未开':n<=kingCleared?'已过':'挑战'
+    return btn(n+'<br><span>'+status+'</span>','floor',n,n===floor?'dark':'',locked)
+  }).join('')
+  const next=config.monarchs[floor]
+  popup(row('<h2>猫王殿</h2><b>已通关 '+kingCleared+' / '+count+'</b>')+
+    '<div class="floors">'+tabs+'</div>'+
+    '<div class="royal">'+face(king)+'<h2>'+king.name+' · 第 '+floor+' 层</h2><p>'+stats(king)+'</p>'+
+    '<progress max="'+king.hp+'" value="'+best+'"></progress><p>最佳伤害 '+best+' / '+king.hp+'</p>'+
+    (kingCleared===count?'<b>全部通关 · 猫街 King</b>':next?'<small>下一层 · '+stats(next)+'</small>':'<b>最后一层</b>')+'</div>'+
+    '<p>'+lineup()+'</p><small>'+(cleared?'首通奖励已领，复战可对比战报。':'首通 +'+g.kingReward(floor)+' 小鱼干。落败不扣资源，可反复挑战。')+
+    (!crowned?'第一层获胜即加冕，解锁单猫挑战。':'')+'</small>'+
+    btn((cleared?'复战':'挑战')+'第 '+floor+' 层','monarch',floor,'full cta')+
+    (crowned?'<small>单猫挑战 · 阿橘独自迎战老街三位头领，胜者保留余血。</small>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
     btn('返回','close','','full'))
 }
-function royalBattle(solo){
-  const report=g.trial(solo)
+function royalBattle(solo,floor=g.kingFloor()){
+  const report=g.trial(solo,floor)
   if(!report)return
-  const key=solo?'solo':'monarch'
-  const after=report.result===1?btn('猫王殿','throne'):btn('再次挑战',key,'','cta')
-  playBattle(solo?'一猫镇全城':'初代猫王',report,report.settle,after,key)
+  const key=solo?'solo':floor===1?'monarch':'monarch:'+floor
+  const advance=!solo&&floor>g.records.kingCleared&&floor<config.monarchs.length
+  const after=report.result!==1?btn('再次挑战',solo?'solo':'monarch',floor,'cta'):
+    advance?btn('下一层','floor',floor+1,'cta'):btn('猫王殿','throne')
+  playBattle(solo?'一猫镇全城':'初代猫王 · 第 '+floor+' 层',report,report.settle,after,key)
 }
 function fight(i,action){
   const l=lands[i],settle=g.encounter(l,action)
@@ -1019,7 +1036,8 @@ document.addEventListener('click',e=>{
     case 'claimTask':return receiveTask(arg)
     case 'navigate':return navigate(arg)
     case 'throne': return throne()
-    case 'monarch': return royalBattle(false)
+    case 'floor':return throne(i)
+    case 'monarch': return royalBattle(false,i)
     case 'solo': return royalBattle(true)
     case 'awaken':
       if(g.awaken(arg)){
@@ -1030,15 +1048,15 @@ document.addEventListener('click',e=>{
       break
     case 'adjust':{
       const [action,index]=arg.split(':')
-      const land=lands[index]
-      rematchTarget=action==='daily'?null:{action,index,name:land?.name||'初代猫王'}
+      const name=action==='monarch'?'猫王第 '+(index||1)+' 层':lands[index]?.name
+      rematchTarget=action==='daily'?null:{action,index,name}
       return render(1)
     }
     case 'rematch':{
       if(!rematchTarget)return
       const {action,index}=rematchTarget
       rematchTarget=null
-      if(action==='monarch')return royalBattle(false)
+      if(action==='monarch')return royalBattle(false,Number(index||1))
       render(2)
       return fight(Number(index),action)
     }

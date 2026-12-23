@@ -118,10 +118,15 @@ const config = {
     punch:{name:'连环重爪',rank:6,desc:'接力战每换一名对手，首击再次触发重爪。收服时多一次补救，完美奖金翻倍'},
     life:{name:'再战一命',rank:10,desc:'每场接力战可复活两次，每次恢复 80% 生命'}
   },
-  monarch:{name:'初代猫王',hp:2950,atk:440,color:'#eac45a'},
+  // 仅作用于地盘战守军，收服的头领、单猫挑战仍按原始属性。
+  defenseScale:[1,1,.72,1.10,1.22,1.27,1.33,1.24,1.12],
+  streetFloor:{普通:70,中级:85},
+  monarchs:[
+    [2950,440],[3450,510],[4000,590],[4650,680],[5350,780]
+  ].map(([hp,atk])=>({name:'初代猫王',hp,atk,color:'#eac45a'})),
   offline:{hours:8,rate:.5,decay:.25},bossFloor:85,bossStep:3,
   encounters:{
-    minMs:120000,maxMs:300000,limit:2,marketTicks:6,
+    trainingShare:.05,minMs:120000,maxMs:300000,limit:2,marketTicks:6,
     hunt:{cells:25,count:5,limit:8000,penalty:500},
     shuffle:{show:1300,cover:350,steps:5,step:440},
     sale:{rounds:3,roundMs:2000,hit:12,perfect:5},
