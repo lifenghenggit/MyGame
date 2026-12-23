@@ -2,6 +2,13 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
+## T121–122 · v0.9.9 存档保护本地通过，待发布
+
+已在 v0.9.8 复现 BUG-04、05，补充 D96–97 / A99–100。环境策略阻止 Chromium 直接访问 file://，改用本地 HTTP 复测。
+
+- `demo/index.html`，Node 24.22.3 运行 `node demo/test.js` 通过。Playwright Chromium 156 运行 `python -B tests/save_guard.py` 320px 通过异常原文保护、取消与备份失败、备份后重开、双页冲突、无锁比对和旧字段兼容。另用 v0.9.8 页面写入等级 9、猫毛 8，同源升级后增加 1 并刷新，保留等级 9 和猫毛 9。
+- `python -B tests/core_flow.py` 320/360px 图鉴织衣、重开、五层与无尽、换序、单挑复盘和核心流程通过。未发布，未测线上、真人及微信真机。
+
 ## T119–120 · v0.9.8 已发布，美术验证建议待确认
 
 - T119 [线上入口](https://lifenghenggit.github.io/MyGame/demo/?v=980) 对应 main 的 3e584ed。Node 24.22.3 运行 `node demo/test.js` 通过。Chromium 156 本地 `python tests/core_flow.py` 320/360px 通过，另测五种单挑、补位、离线、升阶和入侵。跨区测试补齐模拟地盘威望与时间，避免无效数值触发重绘，未改变游戏逻辑。

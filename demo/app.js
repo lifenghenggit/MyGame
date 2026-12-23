@@ -1,33 +1,117 @@
 const $=s=>document.querySelector(s)
-const g=createGame(config)
-const {hero,cats,squad,lands}=g
 const modal=$('dialog')
 const tabs=['街头','小弟','地盘','成长']
 const saveKey='catstreet-v91'
-let restarting=false
+let baseline,blocked=false,writable=false,leaving=false,releaseLock
 let region=0,districts=[],page=0,pool,refresh,hiddenAt=null
-try{
-  const saved=JSON.parse(localStorage.getItem(saveKey))
-  if(saved){
-    g.restore(saved.game,Date.now())
-    districts=saved.districts
-    region=saved.region
-    ;({pool,refresh}=districts[region])
+
+function guard(message,damaged=false){
+  blocked=true
+  writable=false
+  const box=$('#saveGuard')||document.body.appendChild(document.createElement('dialog'))
+  box.id='saveGuard'
+  box.oncancel=e=>e.preventDefault()
+  box.innerHTML='<h2>已暂停游戏</h2><p></p><button class="full cta">重新读取存档</button>'
+  box.querySelector('p').textContent=message
+  box.querySelector('button').onclick=()=>location.reload()
+  if(damaged){
+    const button=box.appendChild(document.createElement('button'))
+    button.id='discardSave'
+    button.className='full'
+    button.textContent='备份异常存档并重新开始'
+    button.onclick=()=>resetSave(true)
   }
-}catch{ $('#saveState').textContent='本机存档不可用' }
+  if(!box.open)box.showModal()
+}
+function conflict(){
+  guard('其他页面正在使用或已更新存档。请关闭其他猫街页面，再读取最新进度。')
+}
+function currentSave(){
+  if(localStorage.getItem(saveKey)===baseline)return true
+  conflict()
+  return false
+}
+function resetSave(damaged){
+  if(leaving||(!damaged&&!writable))return
+  if(!confirm(damaged?'将异常存档备份在本机并重新开始？':'清空当前进度，重新开始？'))return
+  try{
+    if(!currentSave())return
+    if(damaged){
+      let key=saveKey+'.damaged'
+      if(localStorage.getItem(key)!==null)key+='.'+Date.now()
+      localStorage.setItem(key,baseline)
+      if(localStorage.getItem(key)!==baseline||!currentSave())return
+    }
+    localStorage.removeItem(saveKey)
+  }catch{
+    guard('备份或清空失败，未重新开始。请检查浏览器存储权限与可用空间。')
+    return
+  }
+  leaving=true
+  location.reload()
+}
+function validSave({game:d,districts,region}){
+  const object=x=>x&&typeof x==='object'&&!Array.isArray(x)
+  const cat=c=>object(c)&&typeof c.name==='string'&&Number.isFinite(c.hp)&&Number.isFinite(c.atk)
+  const natural=n=>Number.isSafeInteger(n)&&n>=0
+  if(!object(d)||!Number.isFinite(d.savedAt)||!Number.isFinite(d.fish)||!natural(d.serial))return false
+  if(!cat(d.hero)||!natural(d.hero.level)||!d.hero.level||
+    !Array.isArray(d.hero.skills)||!Array.isArray(d.hero.equipped))return false
+  // 旧版没有的新字段仍由 restore 补齐，已存在的字段检查类型。
+  if(!object(d.records)||!object(d.totals))return false
+  for(const key of ['album','traits','seen','quests','kingBest']){
+    if(key in d.records&&!object(d.records[key]))return false
+  }
+  if(!Array.isArray(d.cats)||!d.cats.every(c=>cat(c)&&natural(c.id)))return false
+  const ids=new Set(d.cats.map(c=>c.id))
+  if(ids.size!==d.cats.length||!Array.isArray(d.squad)||!d.squad.every(id=>ids.has(id)))return false
+  if(!Array.isArray(d.lands)||d.lands.length!==config.streets.length)return false
+  for(const l of d.lands){
+    if(!object(l)||(l.worker!=null&&!ids.has(l.worker)))return false
+    if(l.owned&&(!natural(l.rank)||!Number.isFinite(l.fame)||!Number.isFinite(l.updated)))return false
+  }
+  if(!natural(region)||!config.regions[region]||!Array.isArray(districts)||!districts[region])return false
+  return districts.every(a=>a===null||(Number.isFinite(a.refresh)&&Array.isArray(a.pool)&&
+    a.pool.every(c=>c===null||cat(c))))
+}
+function readGame(){
+  const game=createGame(config)
+  try{baseline=localStorage.getItem(saveKey)}
+  catch{
+    guard('无法读取本机存档，请检查浏览器存储权限。')
+    return game
+  }
+  if(baseline===null)return game
+  try{
+    const saved=JSON.parse(baseline)
+    if(!validSave(saved))throw Error('invalid save')
+    game.restore(saved.game,Date.now())
+    ;({districts,region}=saved)
+    ;({pool,refresh}=districts[region])
+    return game
+  }catch{
+    guard('无法读取存档，原始数据已保留。可重试，或备份后从头开始。',true)
+    return createGame(config)
+  }
+}
+const g=readGame()
+const {hero,cats,squad,lands}=g
 function save(){
-  if(restarting)return
+  if(!writable||leaving)return
   districts[region]={pool,refresh}
-  try{localStorage.setItem(saveKey,JSON.stringify({game:g.snapshot(hiddenAt??Date.now()),districts,region}))}
-  catch{$('#saveState').textContent='本机存档不可用'}
+  try{
+    const next=JSON.stringify({game:g.snapshot(hiddenAt??Date.now()),districts,region})
+    if(!currentSave())return
+    localStorage.setItem(saveKey,next)
+    baseline=next
+  }catch{
+    guard('无法保存进度，请检查存储权限与剩余空间。重新读取会丢失未保存的进度。')
+  }
 }
 function spawnBatch(batch){
   pool=batch??g.streetBatch(region)
   refresh=Date.now()+config.refreshMs
 }
-if(g.records.capture&&pool?.[g.records.capture.index]?.id!==g.records.capture.id)delete g.records.capture
-if(!pool || (!g.records.capture&&Date.now()>=refresh)) spawnBatch()
-else g.restoreStreet(pool,region)
 const face=c=>'<span aria-hidden="true" class="cat" style="--fur:'+(c.color||'#baa693')+'">ˋᴥˊ</span>'
 const label=c=>c.name+(c.id?' #'+c.id:'')
 const stats=c=>'血 '+c.hp+' · 攻 '+c.atk+(c.pass?' · 退场传攻 +'+c.pass:c.burst?' · 首击 +'+c.burst:'')
@@ -1102,17 +1186,7 @@ document.addEventListener('toggle',e=>{
   }
 },true)
 modal.oncancel=e=>{if(busy||g.pending)e.preventDefault()}
-$('#reset').onclick=()=>{
-  if(!confirm('清空当前进度，重新开始？'))return
-  try{localStorage.removeItem(saveKey)}
-  catch{
-    $('#saveState').textContent='清空存档失败，请检查浏览器存储权限后重试'
-    return
-  }
-  // 刷新会触发离页保存，禁止旧页面写回刚清空的进度。
-  restarting=true
-  location.reload()
-}
+$('#reset').onclick=()=>resetSave(false)
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-cmd]')
   if(!b || busy) return
@@ -1283,13 +1357,13 @@ document.addEventListener('click',e=>{
   render()
 })
 function pause(){
-  if(hiddenAt!==null)return
+  if(blocked||leaving||hiddenAt!==null)return
   hiddenAt=Date.now()
   g.collect(hiddenAt)
   save()
 }
 function resume(){
-  if(hiddenAt===null)return
+  if(blocked||leaving||hiddenAt===null)return
   g.offline(hiddenAt,Date.now())
   hiddenAt=null
   g.tickEvents(Date.now())
@@ -1299,10 +1373,20 @@ function resume(){
   if(returnNotice)showOffline()
 }
 document.addEventListener('visibilitychange',()=>document.hidden?pause():resume())
-window.addEventListener('pagehide',pause)
-window.addEventListener('pageshow',resume)
+window.addEventListener('storage',e=>{
+  if(!leaving&&(e.key===saveKey||e.key===null)&&e.storageArea===localStorage)currentSave()
+})
+window.addEventListener('pagehide',()=>{
+  pause()
+  leaving=true
+  releaseLock?.()
+})
+window.addEventListener('pageshow',e=>{
+  if(e.persisted)location.reload()
+  else resume()
+})
 setInterval(()=>{
-  if(hiddenAt!==null)return
+  if(blocked||leaving||hiddenAt!==null)return
   if(boxDay!==g.knitted()){
     updateBox()
     if(modal.open&&modal.querySelector('[data-cmd=knit]'))showBox()
@@ -1336,8 +1420,36 @@ setInterval(()=>{
   }
   if($('#seconds')) $('#seconds').textContent=countdown(now)
 },500)
-g.tickEvents(Date.now())
-render()
-if(g.records.capture)showCapture()
-else if(g.pending)decide()
-else if(returnNotice)showOffline()
+// 首屏和待处理事件都能恢复后才允许第一次写入。
+function startGame(){
+  if(g.records.capture&&pool?.[g.records.capture.index]?.id!==g.records.capture.id)delete g.records.capture
+  if(!pool || (!g.records.capture&&Date.now()>=refresh)) spawnBatch()
+  else g.restoreStreet(pool,region)
+  g.tickEvents(Date.now())
+  render()
+  if(g.records.capture)showCapture()
+  else if(g.pending)decide()
+  else if(returnNotice)showOffline()
+}
+function enableSave(){
+  if(blocked||leaving)return
+  writable=true
+  save()
+}
+if(!blocked){
+  try{startGame()}
+  catch(error){
+    if(baseline===null)throw error
+    console.error(error)
+    guard('存档恢复失败，原始数据已保留。可重试，或备份后从头开始。',true)
+  }
+}
+// 支持 Web Locks 时只允许一个活动写入页。旧浏览器仍逐次比对原文。
+if(!blocked&&navigator.locks){
+  navigator.locks.request(saveKey,{ifAvailable:true},lock=>{
+    if(leaving||blocked)return
+    if(!lock)return conflict()
+    enableSave()
+    return new Promise(resolve=>{releaseLock=resolve})
+  }).catch(()=>guard('无法锁定本机存档，请关闭其他页面后重试。'))
+}else enableSave()
