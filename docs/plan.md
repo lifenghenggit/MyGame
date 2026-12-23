@@ -2,6 +2,12 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
+## T119–120 · v0.9.8 已发布，美术验证建议待确认
+
+- T119 [线上入口](https://lifenghenggit.github.io/MyGame/demo/?v=980) 对应 main 的 3e584ed。Node 24.22.3 运行 `node demo/test.js` 通过。Chromium 156 本地 `python tests/core_flow.py` 320/360px 通过，另测五种单挑、补位、离线、升阶和入侵。跨区测试补齐模拟地盘威望与时间，避免无效数值触发重绘，未改变游戏逻辑。
+- Pages 入口及 config、rules、app 三个脚本逐字节一致。线上 Chromium 320px 图鉴织衣、取消与确认重开、刷新、五层与无尽通过，360px 核心流程通过。测试浏览器因环境证书问题忽略证书错误，另用 curl 校验文件。
+- T120 [1.0 评估与对照模拟](demo-1.0.md)完成。独立测试档复现 [BUG-04、05](bugs.md)，定版前待修。尚缺外部真人反馈、手机及微信真机验证。
+
 ## T116–118 · v0.9.8 本地通过，待试玩
 
 T116 分类战败建议，T117 街区图鉴，T118 每日织衣。见 G93–95、D93–95、A96–98。本地 HTTP 打开 demo/index.html，左上角猫毛盒或小弟页图鉴。Node 24.22.3 `node demo/test.js` 通过，含旧档补领、结算去重、跨日与库存。Chromium 156 `python tests/core_flow.py` 320/360px 通过，另测保持弹窗打开跨日、破甲与重爪提示和 24 个首屏无横向溢出。未发布，未做人类长期试玩、经济再平衡及微信真机验证。

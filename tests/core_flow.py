@@ -85,13 +85,18 @@ def check_reset(browser, url, width):
     assert abs(page.evaluate("scrollY") - 820) <= 2
     page.click('nav [data-arg="0"]')
     page.evaluate("""()=>{
-        lands.slice(0,4).forEach(l=>l.owned=true)
+        // 补齐占领时的威望与时间，避免 NaN 使每次计时都重绘并合上区域菜单。
+        const now=Date.now()
+        lands.slice(0,4).forEach(l=>Object.assign(l,{
+          owned:true,rank:0,fame:100,updated:now,next:now+600000
+        }))
         lands[3].raid="黑爪帮"
     }""")
     page.click('nav [data-arg="2"]')
     visible_action(page, "raid")
     assert page.evaluate("region") == 1
     page.click(".district summary")
+    assert not page.evaluate("g.collect(Date.now())")
     page.click('[data-cmd=region][data-arg="0"]')
     assert page.evaluate("region") == 0
     page.evaluate("lands.forEach(l=>{l.owned=false;l.raid=null});render(0)")
