@@ -124,6 +124,7 @@ const config = {
   monarchs:[
     [2950,440],[3450,510],[4000,590],[4650,680],[5350,780]
   ].map(([hp,atk])=>({name:'初代猫王',hp,atk,color:'#eac45a'})),
+  endless:{name:'无尽猫王',color:'#ecae45',hp:1,atk:900,endless:true},
   offline:{hours:8,rate:.5,decay:.25},bossFloor:85,bossStep:3,
   encounters:{
     trainingShare:.05,minMs:120000,maxMs:300000,limit:2,marketTicks:6,
@@ -146,7 +147,7 @@ const config = {
     traits:{each:2,goals:[['天赋收集','all',5,6],['全部天赋','all',11,20]]}
   },
   economy:{incomeFactor:0.1,base:8,step:2,curve:0.36,first:[16,28,44,80,100,120,180,220,300],rank:[12,20,32,40,50,60,80,100,120],replay:[2,4,6,8,10,12,14,16,18],
-    cooldown:30000,street:8,medium:16,loss:2,raid:24,crown:100},
+    cooldown:30000,street:8,medium:16,loss:2,raid:24,crown:100,record:100},
   capture:{
     titles:['尚未解锁','初露锋芒','小有名气','威震老街','名扬全城','地下皇帝','猫街King'],
     caps:[[22,70],[54,175],[115,380]],

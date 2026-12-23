@@ -132,6 +132,13 @@ function battle(left,right) {
     })
     // 双方先结算伤害与复活，再判定击杀和回复。
     pair.forEach((c,i)=>{
+      // 无尽猫王始终在场。按每拍实际伤害计分，不受剩余生命截断。
+      if(c.endless){
+        c.lost=hits[1-i]
+        c.block=0
+        c.damageTaken=(c.damageTaken||0)+c.lost
+        return
+      }
       c.lost=Math.min(c.hp,Math.max(0,hits[1-i]-c.shield))
       const block=Math.min(c.shield,hits[1-i])
       c.block=block
@@ -273,7 +280,7 @@ function createGame(cfg, random=Math.random) {
     guards:Array.from({length:count},()=>({name:'守卫',hp:Math.round(hp*.45),atk:Math.ceil(atk*.72)}))
   }))
   const economy=cfg.economy
-  const records={seen:{},quests:{},traits:{},album:{},kingBest:{},kingCleared:0,crowned:false,solo:false,lossAt:0}
+  const records={seen:{},quests:{},traits:{},album:{},kingBest:{},kingCleared:0,endlessBest:0,crowned:false,solo:false,lossAt:0}
   const state={hero,cats,squad,lands,fish:0,records}
   const talents=Object.keys(cfg.talents)
   const common=talents.filter(t=>!cfg.exclusive.includes(t))
@@ -559,11 +566,29 @@ function createGame(cfg, random=Math.random) {
     const unseen=opponents.slice(defeated+Number(last.hp>0))
     const foeHp=unseen.reduce((sum,c)=>sum+c[1],last.hp)
     const current={result,defeated,foeHp,used:damage.filter(c=>c.id).length,heroHp,heroMax,formation,equipped,level}
+    if(last.endless)current.score=last.damageTaken
     const history=records.battles??={}
     const signature=JSON.stringify(opponents)
     const previous=history[key]?.signature===signature?history[key].current:undefined
     history[key]={signature,current}
     return {current,previous,damage,total:opponents.length}
+  }
+  function endlessTrial(){
+    if(records.kingCleared<cfg.monarchs.length)return null
+    const report=battle([...squad,hero],[cfg.endless])
+    const score=report.frames.at(-1).pair[1].damageTaken
+    let done=false
+    function settle(){
+      if(done)return
+      done=true
+      const best=records.endlessBest
+      if(score<=best)return {reward:0,headline:score===best?'追平纪录':'挑战结束',notice:'超过 '+best+' 点伤害即可再次领奖。'}
+      records.endlessBest=score
+      const reward=economy.record
+      state.fish=Math.round((state.fish+reward)*100)/100
+      return {reward,headline:'新纪录',notice:'历史最佳 '+best+' → '+score+'，突破奖励已到账。'}
+    }
+    return {...report,score,settle}
   }
   const kingReward=floor=>economy.crown*floor
   function kingFloor(){
@@ -594,7 +619,7 @@ function createGame(cfg, random=Math.random) {
       const reward=kingReward(floor)
       state.fish+=reward
       const crown=floor===1?'加冕猫街 King！解锁「一猫镇全城」。':''
-      const next=floor===cfg.monarchs.length?'猫王殿全部通关！':'第 '+(floor+1)+' 层已开放！'
+      const next=floor===cfg.monarchs.length?'已解锁无尽挑战！':'第 '+(floor+1)+' 层已开放！'
       return {reward,notice:crown+'第 '+floor+' 层首通，'+next}
     }
     return {...report,settle}
@@ -1196,6 +1221,6 @@ function createGame(cfg, random=Math.random) {
     collect(now)
   }
   return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,mediumSwap,acceptMedium,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
-    price,payout,awakening,awaken,recordBattle,kingFloor,kingReward,trial,permanent,progress,tier,unlock,revenue,decay})
+    price,payout,awakening,awaken,recordBattle,kingFloor,kingReward,trial,endlessTrial,permanent,progress,tier,unlock,revenue,decay})
 }
 if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}

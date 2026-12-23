@@ -1274,3 +1274,47 @@ console.log('五层猫王、旧档加冕、分层最佳伤害与防重领通过'
   assert.equal(e.rewards[0],old)
 }
 console.log('守军强度、街猫成长下限与奇遇生成时定价通过')
+
+// G91 无尽伤害每次突破固定发奖，突破幅度不影响奖励。
+{
+  const game=createGame(config)
+  game.records.crowned=true
+  game.records.kingCleared=4
+  assert.equal(game.endlessTrial(),null)
+  game.records.kingCleared=5
+  const old=JSON.parse(JSON.stringify(game.snapshot(0)))
+  delete old.records.endlessBest
+  const tower=createGame(config)
+  tower.restore(old,0)
+  assert.equal(tower.records.endlessBest,0)
+  tower.fish=1.23
+  tower.hero.atk=6001
+  const trial=tower.endlessTrial(),duplicate=tower.endlessTrial()
+  assert.equal(tower.records.endlessBest,0)
+  assert.equal(trial.frames.length,1)
+  assert.equal(trial.frames[0].pair[1].lost,6001)
+  assert.equal(trial.settle().reward,100)
+  assert.equal(trial.settle(),undefined)
+  assert.equal(duplicate.settle().reward,0)
+  assert.equal(tower.fish,101.23)
+  tower.hero.atk--
+  assert.equal(tower.endlessTrial().settle().reward,0)
+  assert.equal(tower.records.endlessBest,6001)
+  tower.hero.atk+=2
+  assert.equal(tower.endlessTrial().settle().reward,100)
+  const copy=createGame(config)
+  copy.restore(JSON.parse(JSON.stringify(tower.snapshot(1))),1)
+  assert.equal(copy.records.endlessBest,6002)
+  assert.equal(copy.endlessTrial().settle().reward,0)
+  copy.hero.hp=1000000
+  const long=copy.endlessTrial()
+  assert.equal(long.frames.length,60)
+  assert.equal(long.score,6002*60)
+  long.settle()
+  assert.equal(copy.fish,301.23)
+  assert.equal(copy.records.kingCleared,5)
+  assert.deepEqual(copy.records.kingBest,{})
+  assert.equal(copy.kingFloor(),5)
+  assert.equal(copy.trial(false,6),null)
+}
+console.log('无尽解锁、固定突破奖励、平纪录、读档和 60 拍上限通过')

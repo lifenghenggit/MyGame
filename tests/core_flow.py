@@ -222,6 +222,7 @@ def check_tower(browser, url, width):
     loc = page.locator
     loc("#throne").click()
     expect(loc("[data-cmd=floor]")).to_have_count(5)
+    expect(loc("[data-cmd=infiniteFloor]")).to_be_disabled()
     expect(loc('[data-cmd=floor][data-arg="2"]')).to_be_disabled()
     page.evaluate("Object.assign(hero,{hp:10000,atk:3000})")
 
@@ -265,9 +266,34 @@ def check_tower(browser, url, width):
     expect(loc(".royal")).to_contain_text("全部通关")
     fight()
     assert page.evaluate("g.fish") == 1500
+    loc("dialog [data-cmd=close]").click()
+    loc("#throne").click()
+    loc("[data-cmd=infiniteFloor]").click()
+    expect(loc(".royal")).to_contain_text("无尽")
+    page.evaluate("Object.assign(hero,{hp:100,atk:6001})")
+    loc("[data-cmd=endless]").click()
+    expect(loc("#arena")).to_contain_text("累计伤害")
+    loc("#skip").click()
+    expect(loc("dialog h2").first).to_contain_text("新纪录")
+    expect(loc(".battle-summary")).to_contain_text("6001")
+    assert page.evaluate("g.fish") == 1600
+    loc("dialog [data-cmd=adjust]").click()
+    loc("[data-cmd=rematch]").click()
+    loc("#skip").click()
+    expect(loc("dialog")).to_contain_text("追平")
+    page.reload()
+    expect(loc("#throne")).to_contain_text("6001")
+    loc("#throne").click()
+    loc("[data-cmd=infiniteFloor]").click()
+    page.evaluate("hero.atk++")
+    loc("[data-cmd=endless]").click()
+    expect(loc("dialog h2").first).to_contain_text("新纪录")
+    expect(loc(".battle-summary")).to_contain_text("6002")
+    assert page.evaluate("g.fish") == 1700
+    assert loc("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
     assert not errors, errors
     page.close()
-    print(f"{width}px 五层首通、失败重试、重载和复战通过")
+    print(f"{width}px 五层首通、无尽突破、重载和复战通过")
 
 
 def check_recaps(browser, url, width):

@@ -175,7 +175,7 @@ function render(next=page){
   balance()
   $('#guide').innerHTML=taskGuide()
   const floor=g.kingFloor(),count=config.monarchs.length
-  $('#throne').textContent=g.records.kingCleared===count?'♛ 猫王殿 · 全部通关 '+count+'/'+count:
+  $('#throne').textContent=g.records.kingCleared===count?'♛ 猫王殿 · 无尽纪录 '+g.records.endlessBest:
     '♛ 猫王殿 · 第 '+floor+'/'+count+' 层 · 最佳伤害 '+(g.records.kingBest[floor]||0)+' / '+config.monarchs[floor-1].hp
   $('nav').innerHTML=tabs.map((n,i)=>btn(i===0&&page!==0&&g.records.events.items.length?'街头 ✦':n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
@@ -601,7 +601,9 @@ function showMeet(i){
     row(btn('返回','close')+btn(x.direct?'亲自挑战':'开始单挑','duel',i,x.direct?'dark':'cta')))
 }
 function bars(pair){
-  $('#arena').innerHTML=pair.map(c=>'<div>'+face(c)+'<br><b>'+label(c)+'</b><progress max="'+c.max+'" value="'+c.hp+'"></progress>'+c.hp+' / '+c.max+(c.shield?' · 盾 '+c.shield:'')+'</div>').join('')
+  $('#arena').innerHTML=pair.map(c=>c.endless?
+    '<div>'+face(c)+'<br><b>'+c.name+'</b><br>累计伤害 '+c.damageTaken+'<br><small>纪录 '+g.records.endlessBest+'</small></div>':
+    '<div>'+face(c)+'<br><b>'+label(c)+'</b><progress max="'+c.max+'" value="'+c.hp+'"></progress>'+c.hp+' / '+c.max+(c.shield?' · 盾 '+c.shield:'')+'</div>').join('')
 }
 let busy=false
 function mediumGuide(cat){
@@ -631,7 +633,7 @@ function finish(settle,result,history='',retry='',report=''){
   if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+report+history)
   const next=guide?btn('查看阵容','go',1):refreshStreet?btn("看新街猫","go",0,"cta"):recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
     recruit?btn('调整阵容','go',1,'cta'):retry
-  popup('<h2>'+['落败','平局','胜利'][result+1]+' · +'+reward+' 小鱼干</h2>'+
+  popup('<h2>'+(receipt.headline||['落败','平局','胜利'][result+1])+' · +'+reward+' 小鱼干</h2>'+
     (notice?'<p>'+notice+'</p>':'')+
     report+
     (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+guide+peers(recruit):'')+
@@ -852,23 +854,29 @@ function showCapture(){
 }
 function throne(floor=g.kingFloor()){
   const {kingCleared,kingBest,crowned,solo}=g.records
-  const count=config.monarchs.length,king=config.monarchs[floor-1]
-  if(!king||floor>g.kingFloor())return
+  const count=config.monarchs.length,unlocked=kingCleared===count
+  const endless=floor==='endless',king=endless?config.endless:config.monarchs[floor-1]
+  if(endless?!unlocked:!king||floor>g.kingFloor())return
   const best=kingBest[floor]||0,cleared=floor<=kingCleared
   const tabs=config.monarchs.map((_,i)=>{
     const n=i+1,locked=n>g.kingFloor()
     const status=locked?'未开':n<=kingCleared?'已过':'挑战'
     return btn(n+'<br><span>'+status+'</span>','floor',n,n===floor?'dark':'',locked)
-  }).join('')
+  }).join('')+btn('∞<br><span>无尽</span>','infiniteFloor','',endless?'dark':'',!unlocked)
   const next=config.monarchs[floor]
-  popup(row('<h2>猫王殿</h2><b>已通关 '+kingCleared+' / '+count+'</b>')+
-    '<div class="floors">'+tabs+'</div>'+
+  const challenge=endless?
+    '<div class="royal">'+face(king)+'<h2>无尽猫王</h2><p>生命 ∞ · 攻 '+king.atk+'</p>'+
+    '<h2>最高伤害 '+g.records.endlessBest+'</h2><small>目标 ≥ '+(g.records.endlessBest+1)+'</small></div>'+
+    '<p>'+lineup()+'</p><small>打到全队退场或满 60 拍。每次刷新单场伤害纪录，固定奖励 '+config.economy.record+' 条小鱼干。追平不发奖。</small>'+
+    btn('开始无尽挑战','endless','','full cta'):
     '<div class="royal">'+face(king)+'<h2>'+king.name+' · 第 '+floor+' 层</h2><p>'+stats(king)+'</p>'+
     '<progress max="'+king.hp+'" value="'+best+'"></progress><p>最佳伤害 '+best+' / '+king.hp+'</p>'+
-    (kingCleared===count?'<b>全部通关 · 猫街 King</b>':next?'<small>下一层 · '+stats(next)+'</small>':'<b>最后一层</b>')+'</div>'+
+    (kingCleared===count?'<b>全部通关 · 无尽已开放</b>':next?'<small>下一层 · '+stats(next)+'</small>':'<b>首通解锁无尽挑战</b>')+'</div>'+
     '<p>'+lineup()+'</p><small>'+(cleared?'首通奖励已领，复战可对比战报。':'首通 +'+g.kingReward(floor)+' 小鱼干。落败不扣资源，可反复挑战。')+
     (!crowned?'第一层获胜即加冕，解锁单猫挑战。':'')+'</small>'+
-    btn((cleared?'复战':'挑战')+'第 '+floor+' 层','monarch',floor,'full cta')+
+    btn((cleared?'复战':'挑战')+'第 '+floor+' 层','monarch',floor,'full cta')
+  popup(row('<h2>猫王殿</h2><b>已通关 '+kingCleared+' / '+count+'</b>')+
+    '<div class="floors">'+tabs+'</div>'+challenge+
     (crowned?'<small>单猫挑战 · 阿橘独自迎战老街三位头领，胜者保留余血。</small>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
     btn('返回','close','','full'))
 }
@@ -878,8 +886,18 @@ function royalBattle(solo,floor=g.kingFloor()){
   const key=solo?'solo':floor===1?'monarch':'monarch:'+floor
   const advance=!solo&&floor>g.records.kingCleared&&floor<config.monarchs.length
   const after=report.result!==1?btn('再次挑战',solo?'solo':'monarch',floor,'cta'):
-    advance?btn('下一层','floor',floor+1,'cta'):btn('猫王殿','throne')
+    advance?btn('下一层','floor',floor+1,'cta'):
+    !solo&&floor===config.monarchs.length?btn('无尽层','infiniteFloor','','cta'):btn('猫王殿','throne')
   playBattle(solo?'一猫镇全城':'初代猫王 · 第 '+floor+' 层',report,report.settle,after,key)
+}
+function endlessBattle(){
+  const report=g.endlessTrial()
+  if(report)playBattle('无尽猫王',report,report.settle,btn('再挑战','endless','','cta'),'endless')
+}
+function endlessPanel({current,previous}){
+  return '<section class="battle-summary"><small>无尽猫王 · 本次伤害</small><h2>'+current.score+'</h2>'+
+    '<p>此前最高 '+g.records.endlessBest+(previous?' · 上次 '+previous.score:'')+'</p>'+
+    battleChanges(previous,current)+'</section>'+btn('调整阵容','adjust','endless','full dark')
 }
 function fight(i,action){
   const l=lands[i],settle=g.encounter(l,action)
@@ -972,7 +990,7 @@ function playBattle(title,report,settle,after,key,savedSummary){
     done=true
     clearInterval(timer)
     const summary=savedSummary??g.recordBattle(key,report)
-    const panel=battlePanel(title,report,summary)+battleAdvice(report,key)
+    const panel=key==='endless'?endlessPanel(summary):battlePanel(title,report,summary)+battleAdvice(report,key)
     finish(settle,result,battleLog(report,summary,log),after,panel)
   }
   function step(){
@@ -1037,6 +1055,8 @@ document.addEventListener('click',e=>{
     case 'navigate':return navigate(arg)
     case 'throne': return throne()
     case 'floor':return throne(i)
+    case 'infiniteFloor':return throne('endless')
+    case 'endless':return endlessBattle()
     case 'monarch': return royalBattle(false,i)
     case 'solo': return royalBattle(true)
     case 'awaken':
@@ -1048,7 +1068,7 @@ document.addEventListener('click',e=>{
       break
     case 'adjust':{
       const [action,index]=arg.split(':')
-      const name=action==='monarch'?'猫王第 '+(index||1)+' 层':lands[index]?.name
+      const name=action==='endless'?'无尽猫王':action==='monarch'?'猫王第 '+(index||1)+' 层':lands[index]?.name
       rematchTarget=action==='daily'?null:{action,index,name}
       return render(1)
     }
@@ -1056,6 +1076,7 @@ document.addEventListener('click',e=>{
       if(!rematchTarget)return
       const {action,index}=rematchTarget
       rematchTarget=null
+      if(action==='endless')return endlessBattle()
       if(action==='monarch')return royalBattle(false,Number(index||1))
       render(2)
       return fight(Number(index),action)
