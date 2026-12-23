@@ -2,6 +2,12 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
+## T114 · v0.9.7.2 已发布，线上复核通过
+
+GitHub Pages main 发布 ff6773e。本地 HTTP、Chromium 156 下 `python tests/core_flow.py` 320/360px 和 `node demo/test.js` 均通过。独立档验证五种单挑重载、放弃与胜利、满员替换、派遣召回、离线暂缓与双倍、立威及入侵。用 3cb0713 的页面生成测试档，换新版后连续刷新两次，等级、余额、猫、阵容、地盘、无尽纪录一致。
+
+[线上试玩](https://lifenghenggit.github.io/MyGame/demo/?v=972) 的入口及三个脚本经 curl 和 Chromium 比对一致。浏览器测试进程忽略环境证书错误。320px 重开、五层、无尽突破和复战，360px 核心流程含地盘战结算均通过。未测微信真机与人工长期体验。
+
 ## T113 · 第三批 v0.9.7.2 本地通过（G92 / D92 / A95）
 
 本地 HTTP 打开 demo/index.html。Node 规则测试 `node demo/test.js` 和 Chromium 156 下 `python tests/core_flow.py` 通过。320、360 × 640 三组进度共 24 个首屏无横向溢出。验证滚动恢复、长弹窗返回、离线与编队反馈，另测两册领取消标、提示自动消失、取消遣散和回顶。未发布，未人工试玩或微信真机验证。
