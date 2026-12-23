@@ -22,9 +22,11 @@ function battle(left,right) {
   // 教学只改变纸箱巷首战。按开战编队判定，退场不会丢失满编加成。
   const tutorial=right.some(c=>c.tutorial)
   const full=sizes[0]===4
+  const fighterName=c=>c.name+(c.id?' #'+c.id:'')
   const frames=[]
   for(let tick=1;tick<=60;tick++){
-    const pair=teams.map(t=>t[0]), notes=[]
+    const pair=teams.map(t=>t[0]), notes=[], effects=[]
+    const effect=(c,text)=>effects.push(fighterName(c)+' · '+text)
     // 先手、追击、反击和连爪单独结算，不推进普通攻击次数。
     const actor=pair[0],enemy=pair[1]
     if(actor.seen!==enemy){
@@ -51,17 +53,29 @@ function battle(left,right) {
         if(first && c.awake.will)c.kills=Math.min(5,sizes[1-i]-teams[1-i].length)
         damage=c.atk+percent(c.base,Math.min(5,c.kills)*power(c,'will'))
         if(first && c.talent==='接棒' && teams[i].length<sizes[i]){
-          c.atk+=percent(c.base,80)
+          const gain=percent(c.base,80)
+          c.atk+=gain
+          effect(c,'接棒 攻击 +'+gain+'，现为 '+c.atk)
           damage=c.atk
           note('接棒 · 攻击 '+c.atk)
         }
         if(first && c.skills.includes('guard')){
-          c.shield+=percent(c.max*(sizes[i]-teams[i].length),power(c,'guard'))
-          if(c.shield) note('兄弟撑腰 护盾 +'+c.shield)
+          const gain=percent(c.max*(sizes[i]-teams[i].length),power(c,'guard'))
+          c.shield+=gain
+          if(gain){
+            note('兄弟撑腰 护盾 +'+gain)
+            effect(c,'兄弟撑腰 护盾 +'+gain+'，合计 '+c.shield)
+          }
         }
         if(first && c.burst){damage+=c.burst;note('首击 +'+c.burst)}
-        if(first && c.talent==='截击'){damage*=2;note('截击')}
-        if((first || (c.awake?.punch && c.lastFoe!==foe)) && c.skills.includes('punch')){damage=percent(damage,power(c,'punch'));note(c.awake?.punch?'连环重爪':'重爪')}
+        if(first && c.talent==='截击'){effect(c,'截击 首击 +'+damage);damage*=2;note('截击')}
+        if((first || (c.awake?.punch && c.lastFoe!==foe)) && c.skills.includes('punch')){
+          const boosted=percent(damage,power(c,'punch'))
+          const title=c.awake.punch?'连环重爪':'重爪'
+          effect(c,title+' 攻击 +'+(boosted-damage)+'（减伤前）')
+          note(title)
+          damage=boosted
+        }
         if(c.name==='黑仔' && c.lastFoe!==foe){
           damage=Math.ceil(damage*2.5)
           note('偷袭')
@@ -71,7 +85,13 @@ function battle(left,right) {
           note('影袭')
         }
         c.lastFoe=foe
-        if(c.boost){damage=percent(damage,100+c.boost);c.boost=0;note('背水一战')}
+        if(c.boost){
+          const boosted=percent(damage,100+c.boost)
+          effect(c,'背水一战 攻击 +'+(boosted-damage)+'（复活后）')
+          damage=boosted
+          c.boost=0
+          note('背水一战')
+        }
         if(c.awake.rage){
           c.fury=Math.max(c.fury||0,Math.floor(100*(1-c.hp/c.max)),c.hp*2<=c.max?80:0)
           damage=percent(damage,100+c.fury)
@@ -88,7 +108,12 @@ function battle(left,right) {
         damage=percent(damage,100-power(leader,'domain'));notes.push('王者领域')
       }
       if(leader.awake.king && first){damage=percent(damage,70);notes.push('王者降临')}
-      if(foe.exposed){damage=percent(damage,160);note('破甲增伤')}
+      if(foe.exposed){
+        const boosted=percent(damage,160)
+        effect(c,'破甲增伤 +'+(boosted-damage)+'（减伤前）')
+        damage=boosted
+        note('破甲增伤')
+      }
       if(royal[1-i]){
         damage=percent(damage,100-royal[1-i])
         notes.push('猫王威压')
@@ -99,6 +124,7 @@ function battle(left,right) {
       }
       if(foe.talent==='截击' && !foe.blocked){
         foe.blocked=true
+        effect(foe,'截击 挡下 '+damage+' 点攻击')
         notes.push(foe.name+' · 截击格挡')
         return 0
       }
@@ -126,6 +152,7 @@ function battle(left,right) {
         if(c.awake.rage)c.fury=100
         c.boost=power(c,'revenge')
         if(c.awake.revenge)c.extra.push('绝地反击')
+        effect(c,'九条命 第 '+c.revived+' 次复活，恢复 '+c.hp+' 血')
         notes.push('九条命 · 第 '+c.revived+' 次复活')
       }
     })
@@ -134,18 +161,25 @@ function battle(left,right) {
         teams[i].shift()
         notes.push(c.name+' 退场')
         const next=teams[i][0],leader=teams[i].at(-1)
-        if(next && c.pass) next.atk+=c.pass
+        if(next && c.pass){
+          next.atk+=c.pass
+          effect(c,'退场传攻 → '+fighterName(next)+' 攻击 +'+c.pass)
+        }
         if(next && ['传功','倾囊相授'].includes(c.talent)){
-          next.atk+=percent(next.base,c.talent==='传功'?60:100)
+          const gain=percent(next.base,c.talent==='传功'?60:100)
+          next.atk+=gain
+          effect(c,c.talent+' → '+fighterName(next)+' 攻击 +'+gain)
           notes.push(c.talent+' → '+next.name+' 攻击 '+next.atk)
         }
         if(leader && c.talent==='护主'){
           const bonus=percent(leader.max,30)
           leader.shield+=bonus
+          effect(c,'护主 → '+fighterName(leader)+' 护盾 +'+bonus)
           notes.push('护主 → '+leader.name+' 护盾 +'+bonus)
         }
         if(c.talent==='破甲' && pair[1-i].hp){
           pair[1-i].exposed=true
+          effect(c,'破甲 → '+fighterName(pair[1-i])+' 承伤 +60%')
           notes.push('破甲 → '+pair[1-i].name)
         }
         return
@@ -177,10 +211,16 @@ function battle(left,right) {
         if(c.skills.includes('chain')) heal(percent(c.max,power(c,'chain')),'乘胜追击')
       }
     })
-    frames.push({pair:pair.map(({lastFoe,seen,extra,...c})=>c),hits,notes})
+    frames.push({pair:pair.map(({lastFoe,seen,extra,...c})=>c),hits,notes,effects})
     if(teams.some(t=>!t.length))break
   }
-  return {frames,result:Number(!!teams[0].length)-Number(!!teams[1].length)}
+  // 固定开战时的阵容，避免结算后收服头领或立威影响复盘。
+  const opponents=right.map(c=>[c.name,c.hp,c.atk,!!c.tutorial])
+  const formation=left.map(fighterName)
+  const hero=left.at(-1)
+  const equipped=(hero.equipped??hero.skills??[]).map(id=>({id,rank:hero.ranks?.[id]||1,awake:!!hero.awake?.[id]}))
+  return {frames,result:Number(!!teams[0].length)-Number(!!teams[1].length),
+    opponents,formation,equipped,level:hero.level||1}
 }
 // 出口不可直接封堵。预览、移动和最短解使用相同的寻路顺序。
 function escapePath(board){
@@ -503,6 +543,26 @@ function createGame(cfg, random=Math.random) {
     hero.awake??={}
     hero.awake[id]=true
     return true
+  }
+  function recordBattle(key,{frames,result,opponents,formation,equipped,level}){
+    const output=new Map()
+    let defeated=0,heroHp=null,heroMax=null
+    for(const {pair:[ally,foe]} of frames){
+      if(!foe.hp)defeated++
+      if(!ally.id){heroHp=ally.hp;heroMax=ally.max}
+      if(!output.has(ally.id))output.set(ally.id,{name:ally.name,id:ally.id,lost:0})
+      output.get(ally.id).lost+=foe.lost
+    }
+    const damage=[...output.values()]
+    const last=frames.at(-1).pair[1]
+    const unseen=opponents.slice(defeated+Number(last.hp>0))
+    const foeHp=unseen.reduce((sum,c)=>sum+c[1],last.hp)
+    const current={result,defeated,foeHp,used:damage.filter(c=>c.id).length,heroHp,heroMax,formation,equipped,level}
+    const history=records.battles??={}
+    const signature=JSON.stringify(opponents)
+    const previous=history[key]?.signature===signature?history[key].current:undefined
+    history[key]={signature,current}
+    return {current,previous,damage,total:opponents.length}
   }
   function trial(solo=false){
     if(solo && !records.crowned)return null
@@ -1115,6 +1175,6 @@ function createGame(cfg, random=Math.random) {
     collect(now)
   }
   return Object.assign(state,{prestige,captureInfo,startCapture,captureMove,captureFrame,bookHint,growthHints,hints,viewHints,collection,claimCollection,tickEvents,startEvent,eventFrame,playEvent,noMediumOwned,firstMediumDue,restoreStreet,missions,claimTask,gains,formTeam,mediumSwap,acceptMedium,workers,slots,equip,remove,specialty,unlocked,offline,claim,streetBatch,batchesLeft,rarePercent,authority,candidates,resolve,dismiss,available,snapshot,restore,count,enemies,spawn,train,idle,assign,collect,recall,encounter,
-    price,payout,awakening,awaken,trial,permanent,progress,tier,unlock,revenue,decay})
+    price,payout,awakening,awaken,recordBattle,trial,permanent,progress,tier,unlock,revenue,decay})
 }
 if(typeof module!=='undefined') module.exports={battle,createGame,escapePath,blockStep,trapSolution}

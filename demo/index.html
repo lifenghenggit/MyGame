@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>猫街 King · v0.9.5.4</title>
+<title>猫街 King · v0.9.5.5</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -38,6 +38,18 @@ dialog::backdrop{background:#122b26aa}
 progress{width:100%;accent-color:#278769}
 #arena>div{flex:1;min-width:0}
 #msg{min-height:48px}
+dialog:has(.battle-summary)>.row button{padding-inline:4px;font-size:14px}
+.battle-summary,.battle-log,.relay{overflow-wrap:anywhere}
+.battle-summary{background:#f0f5eb;border:1px solid #cedeca;border-radius:14px;padding:10px;font-size:14px}
+.battle-summary h2{color:#205343}
+.battle-summary table{width:100%;border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums}
+.battle-summary th,.battle-summary td{padding:3px 1px;text-align:right;border-bottom:1px solid #d7e2d2}
+.battle-summary th:first-child{text-align:left;font-weight:500}
+.battle-summary tr>:last-child{font-weight:750;color:#174838}
+.relay,.advice{border-radius:9px;background:#fff0c6;color:#694218;padding:8px;margin-top:7px;font-size:14px}
+.battle-log p,.battle-log li{margin:8px 0}
+.battle-log small{display:block;color:#875313}
+.battle-log ol{padding-left:24px}
 ol{font-size:13px;padding-left:22px}
 
 .warn{color:#af351d;font-weight:700}
@@ -98,7 +110,7 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 @keyframes bob{to{transform:translateY(-14px) rotate(12deg)}}
 @media(prefers-reduced-motion:reduce){.wand i{animation:none}}
 </style>
-<header><h1>猫街 <i>King</i></h1><small>v0.9.5.4</small><span id="money"></span></header>
+<header><h1>猫街 <i>King</i></h1><small>v0.9.5.5</small><span id="money"></span></header>
 <div id="guide"></div>
 <button class="full cta" id="offline" data-cmd="offline" disabled>暂无离线收益</button>
 <button class="full" id="throne" data-cmd="throne">猫王殿</button>
@@ -106,5 +118,5 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 <main></main>
 <footer><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
 <dialog></dialog>
-<script src="config.js?v=954"></script><script src="rules.js?v=954"></script><script src="app.js?v=954"></script>
+<script src="config.js?v=955"></script><script src="rules.js?v=955"></script><script src="app.js?v=955"></script>
 </html>

@@ -1127,3 +1127,60 @@ console.log('直接升级、技能槽边界、快速编队、派遣及重载通�
   assert.equal(game.squad[2],rookie)
 }
 console.log('首次满编保护与中级猫替换通过')
+
+// G87–88 按实际退场统计，观战与零血分开，存档只留同敌最近一场摘要。
+{
+  const game=createGame(config)
+  const hero=game.hero
+  const first={id:1,name:'奶牛',hp:1,atk:1,talent:'传功',pass:2}
+  const next={id:2,name:'奶牛',hp:20,atk:10,talent:'接棒'}
+  const foe={name:'守卫',hp:12,atk:2}
+  const report=battle([first,next,hero],[foe,foe])
+  const {current,previous,damage}=game.recordBattle('fight:1',report)
+  assert.equal(previous,undefined)
+  assert.equal(current.defeated,2)
+  assert.equal(current.used,2)
+  assert.equal(current.heroHp,null)
+  assert.deepEqual(damage.map(x=>x.lost),[1,23])
+  const text=report.frames.flatMap(f=>f.effects).join(' ')
+  assert.match(text,/奶牛 #1.*传功.*奶牛 #2.*攻击 \+6/)
+  assert.match(text,/退场传攻.*\+2/)
+  assert.match(text,/奶牛 #2.*接棒.*\+8.*26/)
+  const loaded=createGame(config)
+  loaded.restore(JSON.parse(JSON.stringify(game.snapshot(1))),1)
+  const repeat=battle([hero],[foe,foe])
+  assert.deepEqual(loaded.recordBattle('fight:1',repeat).previous,current)
+  assert.equal(loaded.recordBattle('daily:1',repeat).previous,undefined)
+  assert.equal(loaded.recordBattle('fight:1',battle([hero],[{...foe,tutorial:true},foe])).previous,undefined)
+  assert.equal(loaded.recordBattle('fight:1',battle([hero],[{...foe,atk:3},foe])).previous,undefined)
+  assert.ok(!JSON.stringify(loaded.records.battles).includes('frames'))
+  const block=battle([{...first,talent:'截击'},hero],[{...foe,atk:32}])
+  assert.match(block.frames[0].effects.join(' '),/截击.*32/)
+  const armour=battle([{...first,talent:'破甲'},hero],[foe])
+  assert.match(armour.frames[1].effects.join(' '),/破甲.*\+6/)
+  const guard=battle([{...first,talent:'护主'},hero],[foe])
+  assert.match(guard.frames[0].effects.join(' '),/护主.*阿橘.*\+8/)
+  const revive=battle([hero],[{name:'独眼',hp:8,atk:99}])
+  const lost=game.recordBattle('boss',revive).current
+  assert.equal(lost.defeated,0)
+  assert.equal(lost.heroHp,0)
+  assert.equal(lost.foeHp,4)
+  const draw=game.recordBattle('draw',battle([hero],[{...foe,hp:8,atk:24}])).current
+  assert.equal(draw.result,0)
+  assert.equal(draw.defeated,1)
+}
+console.log('战报、接力联动、复活和同敌复战记录通过')
+{
+  const h={name:'阿橘',hp:24,atk:8,skills:['punch','guard'],equipped:['punch','guard'],ranks:{punch:2}}
+  const assisted=battle([{...m,id:1,name:'小白',talent:'护主'},h],[c(80,5)])
+  const effects=assisted.frames[1].effects.join(' ')
+  assert.match(effects,/兄弟撑腰.*\+4/)
+  assert.match(effects,/重爪.*\+12/)
+  assert.equal(assisted.frames[1].hits[0],20)
+  assert.equal(assisted.frames[1].pair[0].shield,7)
+}
+{
+  const h={name:'阿橘',hp:24,atk:8,skills:['life','revenge']}
+  const revived=battle([h],[c(60,30)])
+  assert.match(revived.frames[1].effects.join(' '),/背水一战.*\+4/)
+}

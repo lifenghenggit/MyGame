@@ -92,12 +92,14 @@ def exercise(browser, url, width):
     cmd("fight")
     loc("#skip").click()
     expect(dialog).to_contain_text("胜利")
+    expect(loc(".battle-summary")).to_contain_text("上次")
     saved = state()
     assert saved["game"]["lands"][0]["owned"]
     assert any(c["name"] == "肥彪" for c in saved["game"]["cats"])
     cmd("close")
     cmd("fight")
     loc("#skip").click()
+    expect(loc(".battle-summary")).not_to_contain_text("上次")
     cmd("close")
     assert saved["districts"] == state()["districts"]
     tab(0)
@@ -137,6 +139,78 @@ def exercise(browser, url, width):
     assert not errors, errors
     page.close()
     print(f"{width}px 核心流程通过")
+
+
+def check_battles(browser, url, width):
+    page = browser.new_page(viewport={"width": width, "height": 640})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.set_default_timeout(3500)
+    page.goto(url)
+    loc = page.locator
+    # 同品种三只小弟，只调整第二、三位。先败，再换序获胜。
+    page.evaluate("""()=>{
+      const [a,b,c]=['传功','接棒','截击'].map(talent=>{
+        const cat=Object.assign(g.spawn(),{name:'奶牛',talent,hp:148,atk:22})
+        g.encounter(cat)(1)
+        return cat
+      })
+      squad.push(c,b,a)
+      render(2)
+    }""")
+    loc('[data-cmd=fight][data-arg="1"]').click()
+    loc("#skip").click()
+    summary = loc(".battle-summary")
+    expect(summary).to_contain_text("截击")
+    expect(summary).not_to_contain_text("上次")
+    loc("dialog [data-cmd=adjust]").click()
+    loc('[data-cmd=up][data-arg="2"]').click()
+    loc("main [data-cmd=rematch]").click()
+    loc("#skip").click()
+    expect(summary).to_contain_text("上次")
+    expect(summary).to_contain_text("翻盘")
+    expect(summary).to_contain_text("调整出场顺序")
+    expect(summary).to_contain_text("攻击 +14")
+    expect(summary).to_contain_text("接棒")
+    loc("dialog .battle-log summary").click()
+    receiver = page.evaluate("squad[2].id")
+    expect(loc("dialog .battle-log")).to_contain_text(f"奶牛 #{receiver}")
+    assert loc("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
+    page.reload()
+    loc('nav [data-arg="2"]').click()
+    loc('[data-cmd=fight][data-arg="1"]').click()
+    loc("#skip").click()
+    expect(summary).to_contain_text("上次")
+    expect(summary).not_to_contain_text("翻盘")
+    loc("dialog [data-cmd=close]").click()
+    loc('[data-cmd=daily][data-arg="1"]').click()
+    loc("#skip").click()
+    expect(summary).not_to_contain_text("上次")
+    expect(loc("dialog [data-cmd=daily]")).to_have_count(0)
+    loc("dialog [data-cmd=close]").click()
+    expect(loc('[data-cmd=daily][data-arg="1"]')).to_be_disabled()
+
+    # 同一阵容挑战猫王，只增加一级重爪，实际多扣 8 血。
+    def throne():
+        loc("#throne").click()
+        loc("[data-cmd=monarch]").click()
+        loc("#skip").click()
+
+    throne()
+    expect(summary).not_to_contain_text("上次")
+    loc("dialog [data-cmd=close]").click()
+    loc('nav [data-arg="3"]').click()
+    loc("[data-cmd=unlock][data-arg=punch]").click()
+    loc("dialog [data-cmd=equip]").click()
+    throne()
+    expect(summary).to_contain_text("重爪")
+    hp = summary.locator("tr").filter(has_text="敌方总余血").locator("td").all_text_contents()
+    assert int(hp[0]) - int(hp[1]) == 8
+    assert loc("dialog").evaluate("d=>d.scrollWidth<=d.clientWidth")
+    assert not errors, errors
+    page.close()
+    print(f"{width}px 换序翻盘、读档、每日挑战和重爪对照通过")
 
 
 def check_recaps(browser, url, width):
@@ -228,6 +302,7 @@ if __name__ == "__main__":
             browser = pw.chromium.launch(executable_path=which("chromium"))
             for width in (320, 360):
                 url = f"http://127.0.0.1:{server.server_port}/"
+                check_battles(browser, url, width)
                 check_recaps(browser, url, width)
                 exercise(browser, url, width)
             browser.close()

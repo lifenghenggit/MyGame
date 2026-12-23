@@ -164,7 +164,9 @@ function growthLinks(){
   const links='<div class="hintList">'+items.map(h=>btn(h.text+' ›','locate',h.id)).join('')+'</div>'
   return items.length<=3?links:'<details data-preview="growthLinks"><summary>成长机会 · '+items.length+' 项，点击查看</summary>'+links+'</details>'
 }
+let rematchTarget=null
 function render(next=page){
+  if(next!==1)rematchTarget=null
   const open=[...document.querySelectorAll('details[data-preview][open]')].map(d=>d.dataset.preview)
   if(next!==page) window.scrollTo(0,0)
   page=next
@@ -457,7 +459,8 @@ function synergies(){
 function roster(){
   const team=squad.map((c,i)=>card('<b>'+ (i+1)+'　'+label(c)+'</b>　'+stats(c)+skillInfo(c)+
     row(btn('前移','up',i,'',!i)+btn('下阵','out',i)))).join('')
-  return traitButton()+leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
+  const retry=rematchTarget?btn('再战 · '+rematchTarget.name,'rematch','','full cta'):''
+  return retry+traitButton()+leadership(true)+'<h2>上阵 '+squad.length+'/3 · 阿橘压轴</h2>'+teamButton()+synergies()+team+
     '<p>收服后可上阵、派遣或遣散。同品种最多 3 只。升级阿橘会让普通 / 中级街猫至少达到其血攻的 60% / 75%。高级猫保底 85%，再按所属地盘立威等级加成。</p>'+
     '<h2>未上阵 · 天赋筛选</h2>'+tagged(cats.filter(c=>!squad.includes(c)),rosterTag,'rosterTag',c=>{
       const land=lands.find(l=>l.worker===c)
@@ -623,14 +626,14 @@ function finish(settle,result,history='',retry='',report=''){
   if(firstBatch)spawnBatch(firstBatch)
   busy=false
   render()
-  if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+history)
+  if(g.pending)return decide('<b>胜利 · +'+reward+' 小鱼干</b><p>'+notice+'</p>'+report+history)
   const next=guide?btn('查看阵容','go',1):refreshStreet?btn("看新街猫","go",0,"cta"):recruit && squad.length<3?btn('立即上阵','join',recruit.id,'cta'):
     recruit?btn('调整阵容','go',1,'cta'):retry
   popup('<h2>'+['落败','平局','胜利'][result+1]+' · +'+reward+' 小鱼干</h2>'+
     (notice?'<p>'+notice+'</p>':'')+
+    report+
     (recruit?'<p>'+face(recruit)+' 收服'+recruit.grade+'小弟 <b>'+label(recruit)+'</b></p><p>'+stats(recruit)+'</p>'+skillInfo(recruit)+guide+peers(recruit):'')+
     '<p>余额 '+g.fish+' · '+(g.fish<g.price()?'升级还差 '+Number((g.price()-g.fish).toFixed(2)):'可以升级')+'</p>'+
-    report+
     row(btn('返回','close')+btn('成长','go',3)+next)+history)
 }
 function duel(i,direct=false){
@@ -857,48 +860,111 @@ function throne(){
 function royalBattle(solo){
   const report=g.trial(solo)
   if(!report)return
-  playBattle(solo?'一猫镇全城':'初代猫王',solo?'阿橘':lineup(),report,report.settle,btn('猫王殿','throne'))
+  const key=solo?'solo':'monarch'
+  const after=report.result===1?btn('猫王殿','throne'):btn('再次挑战',key,'','cta')
+  playBattle(solo?'一猫镇全城':'初代猫王',report,report.settle,after,key)
 }
 function fight(i,action){
-  const l=lands[i], settle=g.encounter(l,action)
-  const {frames,result}=battle([...squad,hero],g.enemies(l,action))
+  const l=lands[i],settle=g.encounter(l,action)
+  const report=battle([...squad,hero],g.enemies(l,action))
   const title=l.name+({daily:' · 头领挑战',rank:' · 立威',raid:' · 迎战',fight:l.owned?' · 复战':' · 争夺'}[action])
-  // 每日次数和奖励在演出前一起保存，刷新不会重抽。
-  const lesson=i===0 && !l.owned && result!==1
-  const daily=action==="daily"?settle(result):null
-  if(daily)save()
-  playBattle(title,lineup(),{frames,result},daily?()=>daily:settle,lesson?btn("去编队","go",1):result===1||daily?btn("返回地盘","go",2):btn("重试",action,i))
+  const key=action+':'+i+(action==='raid'?':'+l.raid:'')
+  // 每日挑战次数、战报与奖励一起保存。跳过或刷新不能再次结算。
+  if(action==='daily'){
+    const summary=g.recordBattle(key,report)
+    const receipt=settle(report.result)
+    save()
+    return playBattle(title,report,()=>receipt,btn('返回地盘','go',2),key,summary)
+  }
+  const after=report.result===1?btn('返回地盘','go',2):btn('原阵再战',action,i,'cta')
+  playBattle(title,report,settle,after,key)
 }
-function review(frames){
+function battleAdvice({frames,result},key){
+  if(result===1)return ''
   const last=frames.at(-1).pair[1]
-  const damage=new Map()
-  for(const {pair:[ally,foe]} of frames)damage.set(ally.name+' #'+(ally.id||'主角'),(damage.get(ally.name+' #'+(ally.id||'主角'))||0)+foe.lost)
-  const [name,value]=[...damage].sort((a,b)=>b[1]-a[1])[0]
-  const solo=frames.every(f=>!f.pair[0].id)
-  const advice=frames.some(f=>f.notes.some(n=>n.includes('以大欺小')))?'去小弟页上阵 3 只，再挑战肥彪。':
-    !last.hp?'双方同时倒下，提升生命争取存活。':
-    last.hp<=hero.atk?'只差一次普通攻击的伤害，试试提升生命或护主。':
-    solo?'先提升阿橘生命和攻击，看看九条命能否升级。':
-    frames.some(f=>f.notes.includes('偷袭')&&!f.pair[0].hp)?'黑仔偷袭击倒了队友，试试截击挡首击。':
-    frames.some(f=>f.pair[1].name==='肥彪' && f.notes.some(n=>n.includes('干饭时间')))?'肥彪在回血，用破甲配合重爪抢先击败它。':
-    '试试传功小弟在前、接棒小弟在后，集中提高后手输出。'
+  if(key==='solo')return '<p>单猫挑战仅阿橘出战，试试九条命或连环重爪。</p>'
+  const donor=squad.find(c=>['传功','倾囊相授'].includes(c.talent))
+  const receiver=squad.find(c=>c.talent==='接棒')
+  const advice=frames.some(f=>f.notes.some(n=>n.includes('以大欺小')))||key==='fight:0'&&!lands[0].owned&&squad.length<3?'纸箱巷首战需要 3 只小弟，满编再来。':
+    donor&&receiver&&squad.indexOf(donor)+1!==squad.indexOf(receiver)?
+      '试把'+label(donor)+'排在'+label(receiver)+'前一位，让传攻和接棒叠加。':
+    squad[0]?.talent==='接棒'?'首发无法触发接棒，把'+label(squad[0])+'往后移一位。':
+    frames.some(f=>f.pair[1].name==='黑仔'&&!f.pair[0].hp&&f.notes.some(n=>n.includes('偷袭')))?'黑仔换敌时会偷袭，试试用截击挡住第一击。':
+    !squad.length?'阿橘独自上阵，先带上小弟分担伤害。':
+    !last.hp?'双方同时退场，试试护主给阿橘加盾。':
+    last.hp<=hero.atk?'对手残血，试试护主或九条命，让阿橘多撑一拍。':
+    frames.some(f=>f.notes.some(n=>n.includes('干饭时间')))?'肥彪在回血，试试破甲配合重爪。':
+    donor&&receiver?'已经排好传功和接棒，试试用截击挡住对方首击。':'试试把传功排在主力前一位，集中提高后手攻击。'
   const skill=config.skills.find(k=>g.tier(k).ready)
-  return '<p>'+last.name+' 剩余 '+last.hp+'/'+last.max+' 血 · 输出最高 '+name+'（'+value+'）</p><b>'+advice+'</b>'+
-    (skill?'<p>成长页可提升「'+skill[1]+'」</p>':'')
+  return '<p class="advice">'+advice+(skill?' 成长页可提升「'+skill[1]+'」。':'')+'</p>'+
+    btn('调整阵容','adjust',key,'full dark')
 }
-function playBattle(title,team,{frames,result},settle,after){
+function battleSkills(s){
+  return s.equipped.map(({id,rank,awake})=>skillName(id)+(awake?'★':' Lv.'+rank)).join('、')||'未装备技能'
+}
+function battleChanges(previous,current){
+  if(!previous)return ''
+  const changes=[]
+  const before=previous.formation,after=current.formation
+  if(before.join()!==after.join()){
+    const same=[...before].sort().join()===[...after].sort().join()
+    changes.push(same?'调整出场顺序':'调整出战成员')
+  }
+  if(previous.level!==current.level)changes.push('阿橘 Lv.'+previous.level+' → '+current.level)
+  if(battleSkills(previous)!==battleSkills(current))changes.push(battleSkills(previous)+' → '+battleSkills(current))
+  return changes.length?'<small>本次变化 · '+changes.join('，')+'</small>':''
+}
+function battlePanel(title,{frames,result},{current,previous,damage,total}){
+  const outcome=s=>['落败','平局','胜利'][s.result+1]
+  const health=s=>s.heroHp===null?'未出场':s.heroHp+'/'+s.heroMax
+  const metric=(name,get)=>'<tr><th>'+name+'</th>'+(previous?'<td>'+get(previous)+'</td>':'')+'<td>'+get(current)+'</td></tr>'
+  const highlight=previous&&result===1&&previous.result!==1?'翻盘成功':
+    result===1&&current.heroHp===null?'小弟打穿全队':
+    previous&&current.defeated>previous.defeated?'多击败 '+(current.defeated-previous.defeated)+' 名对手':'接力战报'
+  const top=damage.reduce((a,b)=>a.lost>=b.lost?a:b)
+  const effects=[...new Set(frames.flatMap(f=>f.effects))]
+  const keyEffects=effects.filter(s=>/传功|倾囊相授|接棒|护主|破甲|截击 挡下|九条命|背水一战|重爪|兄弟撑腰/.test(s))
+  const highlights=keyEffects.length?keyEffects:effects
+  const show=highlights.length>3?[highlights[0],...highlights.slice(-2)]:highlights
+  const last=frames.at(-1).pair[1]
+  return '<section class="battle-summary"><small>'+title+'</small><h2>'+highlight+'</h2>'+
+    battleChanges(previous,current)+
+    '<table><thead><tr><th>战况</th>'+(previous?'<th>上次</th>':'')+'<th>本次</th></tr></thead><tbody>'+
+    metric('结果',outcome)+metric('击败',s=>s.defeated+'/'+total)+metric('敌方总余血',s=>s.foeHp)+
+    metric('小弟出场',s=>s.used+' 只')+metric('阿橘余血',health)+'</tbody></table>'+
+    (last.hp?'<p>'+last.name+' 仍在场 · 剩 '+last.hp+'/'+last.max+' 血</p>':'')+
+    (top.lost?'<p>输出最高 · '+label(top)+' 打掉 '+top.lost+' 血</p>':'')+
+    (show.length?'<div class="relay"><b>关键联动</b><br>'+show.join('<br>')+'</div>':'')+'</section>'
+}
+function battleLog({frames},{current,previous,damage},log){
+  const setup=s=>s.formation.join(' → ')+'<br>阿橘 Lv.'+s.level+' · '+battleSkills(s)
+  return '<details class="battle-log"><summary>阵容与逐拍战报 · '+frames.length+' 拍</summary>'+
+    (previous?'<p>上次 · '+setup(previous)+'</p>':'')+'<p>本次 · '+setup(current)+'</p>'+
+    '<b>实际扣血</b>'+damage.map(c=>'<div>'+label(c)+' · '+c.lost+'</div>').join('')+
+    '<ol>'+log.map((line,i)=>'<li>'+line+(frames[i].effects.length?'<small>'+frames[i].effects.join('，')+'</small>':'')+'</li>').join('')+'</ol></details>'
+}
+function playBattle(title,report,settle,after,key,savedSummary){
+  const {frames,result,formation}=report
+  rematchTarget=null
   busy=true
-  popup('<h2>'+title+' · 自动接力</h2><p>'+team+'</p><div class="row" id="arena"></div><div id="msg"></div><button class="full" id="skip">跳过演出</button>')
-  const log=frames.map(f=>f.pair.map((c,j)=>label(c)+' −'+c.lost).join(' / ')+' '+f.notes.join('，'))
-  let n=0
+  popup('<h2>'+title+' · 自动接力</h2><p>'+formation.join(' → ')+'</p><div class="row" id="arena"></div><div id="msg"></div><button class="full" id="skip">跳过演出</button>')
+  const log=frames.map(f=>f.pair.map(c=>label(c)+' −'+c.lost).join(' / ')+' '+f.notes.join('，'))
+  let n=0,done=false
   function end(){
+    if(done)return
+    done=true
     clearInterval(timer)
-    finish(settle,result,'<details><summary>战报 · '+frames.length+' 拍</summary><ol>'+log.map(s=>'<li>'+s+'</li>').join('')+'</ol></details>',after,result===1?'':review(frames))
+    const summary=savedSummary??g.recordBattle(key,report)
+    const panel=battlePanel(title,report,summary)+battleAdvice(report,key)
+    finish(settle,result,battleLog(report,summary,log),after,panel)
   }
   function step(){
-    if(n===frames.length) return end()
-    bars(frames[n].pair)
-    $('#msg').textContent=log[n++]
+    if(n===frames.length)return end()
+    const frame=frames[n]
+    bars(frame.pair)
+    $('#msg').textContent=frame.effects.length?frame.effects.join('，'):log[n]
+    $('#msg').classList.toggle('relay',frame.effects.length>0)
+    n++
   }
   const timer=setInterval(step,550)
   $('#skip').onclick=end
@@ -962,6 +1028,20 @@ document.addEventListener('click',e=>{
         return popup('<h2>觉醒 · '+a.name+'</h2><p>'+a.desc+'</p>'+row(btn('收下','close')+btn('猫王殿','throne','','cta')))
       }
       break
+    case 'adjust':{
+      const [action,index]=arg.split(':')
+      const land=lands[index]
+      rematchTarget=action==='daily'?null:{action,index,name:land?.name||'初代猫王'}
+      return render(1)
+    }
+    case 'rematch':{
+      if(!rematchTarget)return
+      const {action,index}=rematchTarget
+      rematchTarget=null
+      if(action==='monarch')return royalBattle(false)
+      render(2)
+      return fight(Number(index),action)
+    }
     case 'go': return render(i)
     case 'offline':return showOffline()
     case 'claim':g.claim();break
