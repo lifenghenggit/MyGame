@@ -39,6 +39,11 @@ def check_reset(browser, url, width):
     expect(page.locator("#lockedSkills")).to_have_js_property("open", False)
     page.click("#lockedSkills summary")
     expect(page.locator("#lockedSkills .card").first).to_be_visible()
+    page.evaluate("scrollTo(0,820)")
+    page.click('nav [data-arg="0"]')
+    page.click('nav [data-arg="3"]')
+    expect(page.locator("#lockedSkills")).to_have_js_property("open", True)
+    assert abs(page.evaluate("scrollY") - 820) <= 2
     page.click('nav [data-arg="0"]')
     page.evaluate("""()=>{
         lands.slice(0,4).forEach(l=>l.owned=true)
@@ -53,6 +58,11 @@ def check_reset(browser, url, width):
     page.evaluate("lands.forEach(l=>{l.owned=false;l.raid=null});render(0)")
     page.click("#guide [data-cmd=chapters]")
     expect(page.locator("dialog")).to_contain_text("纪念章")
+    page.evaluate("document.querySelector('dialog').scrollTop=900")
+    assert page.locator("dialog [data-cmd=close]").first.evaluate("""button=>{
+        const r=button.getBoundingClientRect()
+        return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===button
+    }""")
     page.click("dialog [data-cmd=close]")
     page.click(".district summary")
     expect(page.locator("[data-cmd=region]").last).to_be_disabled()
@@ -68,6 +78,11 @@ def check_reset(browser, url, width):
     page.click("dialog [data-cmd=claim]")
     expect(page.locator("#offline")).to_be_hidden()
     assert page.evaluate("g.fish") == 2
+    expect(page.locator("#feedback")).to_contain_text("+2")
+    page.click("#throne")
+    expect(page.locator("#feedback")).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog")).to_be_hidden()
     page.evaluate("""() => {
         hero.level = 7
         g.records.endlessBest = 6001
@@ -169,6 +184,8 @@ def exercise(browser, url, width):
     tab(1)
     visible_action(page, "autoTeam")
     cmd("autoTeam")
+    expect(loc("#feedback")).to_contain_text("3/3")
+    expect(loc("nav .active[data-tip]")).to_have_count(0)
     team = state()["game"]["squad"]
     assert len(team) == 3
     tab(2)

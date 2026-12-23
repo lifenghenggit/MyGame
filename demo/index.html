@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>猫街 King · v0.9.7.1</title>
+<title>猫街 King · v0.9.7.2</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:16px 14px 30px;max-width:490px;background:#f6f2e8;color:#282b29;font:15px/1.55 system-ui,sans-serif}
@@ -67,7 +67,7 @@ body[data-region="1"] #map{background:repeating-linear-gradient(90deg,#f7ddbb 0 
 #guide small{color:#dae6de}#guide p{font-size:13px;margin:2px 0}
 #guide [data-cmd=navigate]{color:#213e36}
 #guide button{flex:none;padding:8px 14px}#guide .chapter{color:#ffda78;background:transparent;border:0;padding:5px 0;font-size:14px}
-#guide strong{font-size:16px}.received{position:absolute;right:10px;bottom:3px;background:#ffda78;color:#213e36;border-radius:8px;padding:2px 8px;font-weight:bold;pointer-events:none}
+#guide strong{font-size:16px}
 #events{margin:3px 0 9px}.surprises{display:flex;gap:6px;flex-wrap:wrap}.surprises button{flex:1 0 auto;padding:9px 5px;font-size:14px;background:#fff0c2;border-color:#daa33b;color:#633713}.bonus{color:#a43e12;font-size:12px}
 
 [data-tip]{position:relative}
@@ -124,7 +124,6 @@ header{gap:5px;font-size:13px;flex-wrap:wrap}
 #guide{display:flex;align-items:center;gap:6px;margin:7px 0;padding:5px 8px 5px 12px}
 #guide .chapter{flex:1;text-align:left;min-height:42px;line-height:1.4}
 #guide .chapter span{color:white}
-#guide .received{bottom:auto;top:100%;z-index:2}
 #offline[hidden]{display:none}
 nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:10;background:#fffdf6;
 width:min(100%,490px);box-sizing:border-box;margin:0;gap:4px;padding:7px 10px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #ded9ca}
@@ -140,6 +139,22 @@ nav button:not(.active){background:transparent;border-color:transparent}
 #preferences #tips{padding:10px}
 .teamSlot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;border-bottom:1px solid #ded9ca;padding:6px 0}.teamSlot details{margin:0;background:none;border:0;padding:4px 0;font-size:13px}.teamSlot button{padding:9px 8px}.row button[data-cmd=autoTeam]{flex:none;width:auto;margin:0}main summary{cursor:pointer}#lockedSkills{margin:12px 0}#lockedSkills .card{padding:10px}
 .teamSlot summary small,details[data-preview=capacity] summary small{display:block;padding-left:16px;line-height:1.5}.teamSlot summary{color:#213e36}.teamSlot details[open]{grid-column:1/-1}.teamSlot:has(details[open]){grid-template-columns:1fr 1fr}main details:not(.district)>summary{padding-block:5px}.teamSlot details>summary{padding-block:3px}
+/* 常规操作与限时玩法分开，避免改变单挑靶区。 */
+button:focus-visible,summary:focus-visible{outline:3px solid #247264;outline-offset:3px}
+main button:not(.walk button),nav button,.sheetHead button,dialog .full{min-height:44px}
+button:is([data-cmd=drop],[data-cmd=release],[data-cmd=replace],#reset,#giveUp){
+  background:#fff5ec;color:#942e1b;border-color:#d8a797
+}
+button[data-cmd=replace]{background:#982f1d;color:white;border-color:#982f1d}
+dialog{overscroll-behavior:contain;overflow-wrap:anywhere;scroll-padding-top:72px}
+body:has(dialog[open]){overflow:hidden}
+.sheetHead{position:sticky;top:-14px;z-index:3;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;margin:-14px -14px 12px;padding:9px 14px;background:#fffdf7;border-bottom:1px solid #ded9ca}
+.sheetHead h2{font-size:17px;line-height:1.35}
+.sheetHead button{flex:none;padding:7px 14px;color:#213e36}
+#feedback{position:fixed;z-index:11;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));
+  background:#173b32;color:white;box-shadow:0 4px 14px #15291f30;border-radius:14px;font-size:14px;font-weight:650;
+  padding:10px 16px;width:max-content;max-width:90vw;pointer-events:none;text-align:center;overflow-wrap:anywhere}
 </style>
 <header><strong id="profile"></strong><span id="money"></span>
 <button id="throne" data-cmd="throne">猫王殿</button>
@@ -150,8 +165,9 @@ nav button:not(.active){background:transparent;border-color:transparent}
 <nav></nav>
 <main></main>
 <footer id="preferences" popover>
-<div class="row"><h1>猫街 <i>King</i></h1>v0.9.7.1<button popovertarget="preferences">关闭</button></div>
+<div class="row"><h1>猫街 <i>King</i></h1>v0.9.7.2<button popovertarget="preferences">关闭</button></div>
 <p>每 2～5 分钟出现街头奇遇，最多保留 2 件。</p><button id="tips" data-cmd="tips">提示说明</button><span id="saveState">进度保存在本机</span> · <a href="LICENSE.txt">个人试玩许可</a> © lifenghenggit<br><button id="reset">重新开始</button></footer>
+<div id="feedback" role="status" aria-live="polite" hidden></div>
 <dialog></dialog>
-<script src="config.js?v=961"></script><script src="rules.js?v=961"></script><script src="app.js?v=971"></script>
+<script src="config.js?v=961"></script><script src="rules.js?v=961"></script><script src="app.js?v=972"></script>
 </html>

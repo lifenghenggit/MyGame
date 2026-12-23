@@ -37,12 +37,21 @@ const card=body=>'<section class="card">'+body+'</section>'
 function btn(title,cmd,arg='',style='',disabled=false){
   return '<button data-cmd="'+cmd+'" data-arg="'+arg+'" class="'+style+'" '+(disabled?'disabled':'')+'>'+title+'</button>'
 }
+let feedbackTimer
+function feedback(message=''){
+  const note=$('#feedback')
+  clearTimeout(feedbackTimer)
+  note.hidden=!message
+  note.textContent=message
+  if(message)feedbackTimer=setTimeout(()=>{note.hidden=true},2000)
+}
+function sheet(title,body,back='close',arg=''){
+  popup('<div class="sheetHead"><h2>'+title+'</h2>'+btn('返回',back,arg)+'</div>'+body)
+}
 function popup(html){
+  feedback()
   modal.innerHTML=html
-  for(const el of modal.querySelectorAll('[data-cmd=claimTask],[data-cmd=collection],[data-cmd=claim]')){
-    el.dataset.tip='reward'
-    el.setAttribute('aria-description','有奖励待领取')
-  }
+  modal.setAttribute('aria-label',modal.querySelector('h2')?.textContent||'猫街 King')
   if(!modal.open) modal.showModal()
   modal.scrollTop=0
 }
@@ -72,7 +81,7 @@ function taskGuide(){
 function chapters(){
   const list=g.missions(), active=list.find(t=>!t.claimed)
   const earned=list.filter(t=>t.claimed&&t.medal).length
-  popup(row('<h2>主线 · 纪念章 '+earned+'/'+config.chapters.length+'</h2>'+btn('返回','close'))+
+  sheet('主线 · 纪念章 '+earned+'/'+config.chapters.length,
     '<p>统治力 '+cats.length+'/'+g.authority().limit+' · 可以自由探索，提前达成也算。按顺序手动领奖，每章最后一项附赠纪念章。</p>'+
     config.chapters.map(([,medal],i)=>{
       const items=list.filter(t=>t.chapter===i), complete=items.every(t=>t.claimed)
@@ -82,7 +91,7 @@ function chapters(){
         items.map(t=>'<div class="entry"><b>'+t.name+'</b> · '+(t.claimed?'已领取':t.done?'已达成':t.value+'/'+t.need)+
           '<p>'+t.hint+'</p><small>奖励 '+prize(t)+'</small>'+
           (t===active?btn(t.done?'领取':'前往',t.done?'claimTask':'navigate',t.id,'full cta'):'')+'</div>').join('')+'</details>'
-    }).join('')+btn('返回','close','','full'))
+    }).join(''))
 }
 function switchRegion(i){
   if(i===region||!g.unlocked(i))return
@@ -122,11 +131,9 @@ function receiveTask(id){
   if(task.medal)return popup('<div class="royal"><h2>★ '+task.medal+'</h2><p>'+chapterName(task)+' · 已完成</p></div>'+
     '<p>获得 '+task.fish+' 小鱼干，纪念章已收藏。</p>'+
     row(btn('查看章节','chapters')+btn(task.chapter===6?'自由探索':'继续','close','','cta')))
-  $('#guide').insertAdjacentHTML('beforeend','<div class="received" role="status">已领取 +'+task.fish+' 小鱼干</div>')
-  const note=$('.received')
-  setTimeout(()=>note.remove(),1800)
+  feedback('任务奖励 +'+task.fish+' 小鱼干')
 }
-const newTag='<span class="newTag">NEW</span>'
+const newTag='<span class="newTag">新</span>'
 function tip(selector,kind,text){
   const el=$(selector)
   if(!el)return
@@ -141,25 +148,20 @@ function tip(selector,kind,text){
   el.setAttribute('aria-description',text)
 }
 function updateTips(){
-  const {growth,areas,books,offline,task}=g.hints()
+  const {growth,areas,books}=g.hints()
   const raids=areas.flatMap(a=>a.raids)
   const newAreas=areas.filter(a=>a.fresh)
   const fresh=growth.filter(h=>h.fresh)
-  tip('#offline',offline&&'reward','有离线收益待领取')
-  tip('#guide [data-cmd=claimTask]',task&&'reward','主线奖励待领取')
-  tip('nav [data-arg="0"]',(books.album.due||books.traits.due)&&'reward','有收集奖励待领取')
-  tip('nav [data-arg="2"]',raids.length?'raid':newAreas.length&&'growth',
+  tip('nav [data-arg="0"]',page!==0&&(books.album.due||(page!==1&&books.traits.due))&&'reward','有收集奖励待领取')
+  tip(page===2?'.district summary':'nav [data-arg="2"]',raids.length?'raid':newAreas.length&&'growth',
     raids.length?raids.join('、')+' 遭到入侵':'新区域 · '+newAreas.map(a=>a.name).join('、'))
-  tip('nav [data-arg="3"]',fresh.length&&'growth',fresh.map(h=>h.text).join('、'))
-  for(const kind of ['album','traits']){
-    tip('main [data-cmd="'+kind+'"]',books[kind].due&&'reward','可领 '+books[kind].due+' 小鱼干')
-  }
+  tip('nav [data-arg="3"]',page!==3&&fresh.length&&'growth',fresh.map(h=>h.text).join('、'))
   areas.forEach((a,i)=>tip('main [data-cmd=region][data-arg="'+i+'"]',
     a.raids.length?'raid':a.fresh&&'growth',a.raids.length?a.raids.join('、')+' 遭到入侵':'新区域已开放'))
 }
 function explainTips(){
   popup('<h2>提示说明</h2><div id="tipsHelp">'+
-    row('<i class="dot"></i>红点 · 主线、离线或收集奖励待领取')+
+    row('<i class="dot"></i>红点 · 街头有收集奖励待领取')+
     row('<i class="dot growth"></i>黄点 · 新技能、觉醒、技能槽或区域，查看后消失')+
     row('<i class="dot raid">!</i>入侵 · 前往地盘迎战，解除后消失')+
     row(newTag+'新收集的猫小弟或天赋')+row('✦　街头有奇遇，可以稍后再玩')+'</div>'+
@@ -172,10 +174,19 @@ function growthLinks(){
   return items.length<=3?links:'<details data-preview="growthLinks"><summary>成长机会 · '+items.length+' 项，点击查看</summary>'+links+'</details>'
 }
 let rematchTarget=null
-function render(next=page){
+// 只在当前会话记忆页面位置，跨区分别记录。
+const views=new Map()
+let currentView
+function render(next=page,restoreScroll=false){
   if(next!==1)rematchTarget=null
-  const open=[...document.querySelectorAll('details[data-preview][open]')].map(d=>d.dataset.preview)
-  if(next!==page) window.scrollTo(0,0)
+  if(currentView){
+    const opened=[...document.querySelectorAll('main details[data-preview][open]')]
+    views.set(currentView,{y:scrollY,open:opened.map(d=>d.dataset.preview)})
+  }
+  const key=next===0||next===2?next+':'+region:String(next)
+  const view=views.get(key)
+  const y=currentView===key||restoreScroll?view?.y||0:0
+  currentView=key
   page=next
   document.body.dataset.region=region
   if(page===0||page===2)g.viewHints('area',region)
@@ -188,7 +199,10 @@ function render(next=page){
   if(page===3&&!modal.open&&!document.hidden&&!$('details[data-preview="growthLinks"]'))g.viewHints('growth')
   updateTips()
   save()
-  for(const el of document.querySelectorAll('details[data-preview]'))el.open=open.includes(el.dataset.preview)
+  for(const el of document.querySelectorAll('main details[data-preview]')){
+    if(view?.open.includes(el.dataset.preview))el.open=true
+  }
+  window.scrollTo(0,y)
 }
 function countdown(now){
   const seconds=Math.max(0,Math.ceil((refresh-now)/1000))
@@ -371,7 +385,7 @@ function album(received=0){
       breeds.map(([name,color])=>row(face({color})+'<b>'+name+'</b><span>普通 '+mark('普通',name)+'　中级 '+mark('中级',name)+'</span>')).join('')+
       '<p>头领 · '+bosses.map(name=>name+mark('高级',name)).join('　')+'</p>')
   })
-  popup('<h2>猫小弟图鉴 · '+Object.keys(seen).length+'/39</h2><small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+collectionPanel('album',received)+pages.join('')+btn('返回','close','','full dark'))
+  sheet('猫小弟图鉴 · '+Object.keys(seen).length+'/39','<small>✓ 已征服　○ 未收集 · 放走和遣散保留记录</small>'+collectionPanel('album',received)+pages.join(''))
 }
 const traitNames=Object.keys(config.talents)
 const traitType=name=>config.workTraits.includes(name)?'驻守':'战斗'
@@ -388,9 +402,8 @@ function showTraits(received=0){
         (seen?'已收集 · 持有 '+count+' 只':'未收集')+'</small>')+'<p>'+config.talents[name]+'</p></div>'
     }).join('')
   })
-  popup(row('<h2>天赋说明 · '+traitCount()+'</h2>'+btn('返回',g.pending?'pendingTag':'close',pendingTag))+
-    '<small>收服即点亮，放走或遣散后仍保留记录。</small>'+collectionPanel('traits',received)+groups.join('')+
-    btn('返回',g.pending?'pendingTag':'close',pendingTag,'full dark'))
+  sheet('天赋说明 · '+traitCount(),
+    '<small>收服即点亮，放走或遣散后仍保留记录。</small>'+collectionPanel('traits',received)+groups.join(''),g.pending?'pendingTag':'close',pendingTag)
 }
 function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>空位 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
@@ -614,7 +627,7 @@ function ad(double=false){
     const ms=performance.now()-start
     $('dialog progress').value=ms/1000
     if(ms>=config.adMs){
-      if(double)g.claim(true)
+      if(double)feedback('双倍收益 +'+g.claim(true)+' 小鱼干')
       else spawnBatch()
       stop()
     }
@@ -913,10 +926,9 @@ function throne(floor=g.kingFloor()){
     '<p>'+lineup()+'</p><small>'+(cleared?'首通奖励已领，复战可对比战报。':'首通 +'+g.kingReward(floor)+' 小鱼干。落败不扣资源，可反复挑战。')+
     (!crowned?'第一层获胜即加冕，解锁单猫挑战。':'')+'</small>'+
     btn((cleared?'复战':'挑战')+'第 '+floor+' 层','monarch',floor,'full cta')
-  popup(row('<h2>猫王殿</h2><b>已通关 '+kingCleared+' / '+count+'</b>')+
+  sheet('猫王殿 · 已通关 '+kingCleared+' / '+count,
     '<div class="floors">'+tabs+'</div>'+challenge+
-    (crowned?'<small>单猫挑战 · 阿橘独自迎战老街三位头领，胜者保留余血。</small>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):'')+
-    btn('返回','close','','full'))
+    (crowned?'<small>单猫挑战 · 阿橘独自迎战老街三位头领，胜者保留余血。</small>'+btn(solo?'再战 · 一猫镇全城':'一猫镇全城','solo','','full dark'):''))
 }
 function royalBattle(solo,floor=g.kingFloor()){
   const report=g.trial(solo,floor)
@@ -1068,6 +1080,7 @@ document.addEventListener('click',e=>{
   if(!b || busy) return
   const {cmd,arg}=b.dataset
   const i=Number(arg), c=cats.find(cat=>cat.id===i), l=lands[i]
+  feedback()
   modal.close()
   switch(cmd){
     case 'tips':$('#preferences').hidePopover();return explainTips()
@@ -1134,10 +1147,12 @@ document.addEventListener('click',e=>{
         const target=lands.find(l=>l.region===region&&l.raid)||lands.find(l=>l.raid)||lands.find(l=>!l.owned)
         if(target&&g.unlocked(target.region))switchRegion(target.region)
       }
-      return render(i)
+      const tab=b.closest('nav')
+      if(tab&&i===page)window.scrollTo(0,0)
+      return render(i,tab&&!(i===2&&lands.some(l=>l.raid)))
     }
     case 'offline':return showOffline()
-    case 'claim':g.claim();break
+    case 'claim':feedback('离线收益 +'+g.claim()+' 小鱼干');break
     case 'double':return ad(true)
     case 'ad': return ad()
     case 'advance':
@@ -1149,7 +1164,7 @@ document.addEventListener('click',e=>{
     case 'meet': return showMeet(i)
     case 'duel': return duel(i)
     case 'direct': return duel(i,true)
-    case 'autoTeam':g.formTeam();rosterTag='全部';break
+    case 'autoTeam':g.formTeam();rosterTag='全部';feedback('已编队 · 上阵 '+squad.length+'/3');break
     case 'rosterTag':rosterTag=arg;break
     case 'pendingTag':return decide(pendingSummary,arg)
     case 'compare':return compare(c)
@@ -1172,14 +1187,14 @@ document.addEventListener('click',e=>{
       return fight(i,cmd)
     case 'rank': case 'raid': case 'fight': return fight(i,cmd)
     case 'mediumJoin':
-      if(g.acceptMedium(c))return render(1)
+      if(g.acceptMedium(c)){feedback(label(c)+' 已上阵');return render(1)}
       break
-    case 'join': if(g.idle(c) && squad.length<3) squad.push(c); break
-    case 'out': squad.splice(i,1); break
-    case 'up': squad.splice(i-1,0,squad.splice(i,1)[0]); break
+    case 'join': if(g.idle(c) && squad.length<3){squad.push(c);feedback(label(c)+' 已上阵')} break
+    case 'out': feedback(label(squad.splice(i,1)[0])+' 已下阵'); break
+    case 'up': squad.splice(i-1,0,squad.splice(i,1)[0]);feedback(label(squad[i-1])+' 移至第 '+i+' 位'); break
     case 'drop':
       if(g.idle(c) && confirm('确定遣散 '+label(c)+'？'+stats(c)+'。无法撤销。')){
-        g.dismiss(c)
+        if(g.dismiss(c))feedback('已遣散 '+label(c)+' · +'+config.refund+' 小鱼干')
         if(!lands.some(l=>l.owned))g.restoreStreet(pool,region)
       }
       break
@@ -1189,17 +1204,22 @@ document.addEventListener('click',e=>{
         '<p>没有闲置小弟。可先去小弟页下阵。</p>')+btn('返回','close'))
     case 'work':{
       const [land,id]=arg.split(',').map(Number)
-      g.assign(lands[land],cats.find(cat=>cat.id===id),Date.now())
+      const worker=cats.find(cat=>cat.id===id)
+      if(g.assign(lands[land],worker,Date.now()))feedback(label(worker)+' 已派往'+lands[land].name)
       break
     }
-    case 'recall': g.recall(l,Date.now()); break
+    case 'recall': feedback('已召回 '+label(l.worker));g.recall(l,Date.now()); break
     case 'filter':filter=arg;break
-    case 'remove':g.remove(arg);break
+    case 'remove':if(g.remove(arg))feedback('已卸下 '+skillName(arg));break
     case 'equip':
-      if(g.equip(arg))break
+      if(g.equip(arg)){feedback('已装备 '+skillName(arg));break}
       return popup('<h2>装备 '+skillName(arg)+'</h2><p>选择要换下的技能，保留等级和觉醒。</p>'+
         hero.equipped.map(id=>btn('换下 '+skillName(id),'swap',arg+','+id,'full dark')).join('')+btn('取消','close','','full'))
-    case 'swap':g.equip(...arg.split(','));break
+    case 'swap':{
+      const [next,old]=arg.split(',')
+      if(g.equip(next,old))feedback(skillName(old)+' → '+skillName(next))
+      break
+    }
     case 'unlock':
       if(g.unlock(arg)){
         render()
@@ -1209,7 +1229,7 @@ document.addEventListener('click',e=>{
           (t.next?'<small>下一级 · '+t.next+'</small>':'<b>已满级</b>')+(hero.equipped.includes(arg)?'<small>当前已装备</small>':wearButton(arg))+btn('收下','close','','full cta'))
       }
       break
-    case 'train':g.train();break
+    case 'train':if(g.train())feedback('阿橘升至 Lv.'+hero.level+' · '+stats(hero));break
   }
   render()
 })
