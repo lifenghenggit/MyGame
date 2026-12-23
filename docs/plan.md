@@ -2,6 +2,10 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
+## T109 · v0.9.6.2 重开修复本地通过，待发布
+
+BUG-03。demo/index.html 页脚 → 重新开始。修复前确认后仍为 7 级。修复后只在成功删除存档后停止旧页面写入。Node.js 24.22.3 下 `node demo/test.js` 通过。本地 HTTP、Chromium 156 下 `python tests/core_flow.py` 320 与 360px 全部通过，含取消保留、确认回到 1 级、无尽纪录清零、刷新与其他存储项保留。未测线上和微信真机。
+
 ## v0.9.6.1 已发布 · 线上回归通过
 
 T107（G91/D91/A94）第五层首通后解锁无尽挑战。每次突破固定奖励 100 条，与新增伤害无关。入口 demo/index.html → 猫王殿 → ∞ 无尽。

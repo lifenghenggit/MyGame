@@ -4,6 +4,7 @@ const {hero,cats,squad,lands}=g
 const modal=$('dialog')
 const tabs=['街头','小弟','地盘','成长']
 const saveKey='catstreet-v91'
+let restarting=false
 let region=0,districts=[],page=0,pool,refresh,hiddenAt=null
 try{
   const saved=JSON.parse(localStorage.getItem(saveKey))
@@ -15,6 +16,7 @@ try{
   }
 }catch{ $('#saveState').textContent='本机存档不可用' }
 function save(){
+  if(restarting)return
   districts[region]={pool,refresh}
   try{localStorage.setItem(saveKey,JSON.stringify({game:g.snapshot(hiddenAt??Date.now()),districts,region}))}
   catch{$('#saveState').textContent='本机存档不可用'}
@@ -1014,7 +1016,17 @@ document.addEventListener('toggle',e=>{
   }
 },true)
 modal.oncancel=e=>{if(busy||g.pending)e.preventDefault()}
-$('#reset').onclick=()=>{if(confirm('清空当前进度，重新开始？')){try{localStorage.removeItem(saveKey)}catch{}location.reload()}}
+$('#reset').onclick=()=>{
+  if(!confirm('清空当前进度，重新开始？'))return
+  try{localStorage.removeItem(saveKey)}
+  catch{
+    $('#saveState').textContent='清空存档失败，请检查浏览器存储权限后重试'
+    return
+  }
+  // 刷新会触发离页保存，禁止旧页面写回刚清空的进度。
+  restarting=true
+  location.reload()
+}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-cmd]')
   if(!b || busy) return

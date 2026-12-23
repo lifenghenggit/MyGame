@@ -13,6 +13,34 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_reset(browser, url, width):
+    page = browser.new_page(viewport={"width": width, "height": 640})
+    page.goto(url)
+    page.evaluate("""() => {
+        hero.level = 7
+        g.records.endlessBest = 6001
+        save()
+        localStorage.setItem('unrelated', 'keep')
+    }""")
+    page.reload()
+    assert page.evaluate("hero.level") == 7
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.click("#reset")
+    assert page.evaluate("hero.level") == 7
+    page.reload()
+    assert page.evaluate("g.records.endlessBest") == 6001
+    page.once("dialog", lambda dialog: dialog.accept())
+    with page.expect_event("load", timeout=5000):
+        page.click("#reset")
+    for _ in range(2):
+        assert page.evaluate("hero.level") == 1
+        assert page.evaluate("g.records.endlessBest") == 0
+        assert page.evaluate("localStorage.getItem('unrelated')") == "keep"
+        page.reload()
+    page.close()
+    print(f"{width}px 取消、确认重开与刷新通过")
+
+
 def exercise(browser, url, width):
     page = browser.new_page(viewport={"width": width, "height": 640}, reduced_motion="reduce")
     page.set_default_timeout(4000)
@@ -385,6 +413,7 @@ if __name__ == "__main__":
             browser = pw.chromium.launch(executable_path=which("chromium"))
             for width in (320, 360):
                 url = f"http://127.0.0.1:{server.server_port}/"
+                check_reset(browser, url, width)
                 check_tower(browser, url, width)
                 check_battles(browser, url, width)
                 check_recaps(browser, url, width)
