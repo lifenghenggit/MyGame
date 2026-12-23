@@ -2,9 +2,9 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
-## T109 · v0.9.6.2 重开修复本地通过，待发布
+## T109 · v0.9.6.2 重开修复已发布
 
-BUG-03。demo/index.html 页脚 → 重新开始。修复前确认后仍为 7 级。修复后只在成功删除存档后停止旧页面写入。Node.js 24.22.3 下 `node demo/test.js` 通过。本地 HTTP、Chromium 156 下 `python tests/core_flow.py` 320 与 360px 全部通过，含取消保留、确认回到 1 级、无尽纪录清零、刷新与其他存储项保留。未测线上和微信真机。
+BUG-03。demo/index.html 页脚 → 重新开始。修复前确认后仍为 7 级。修复后只在成功删除存档后停止旧页面写入。Node.js 24.22.3 下 `node demo/test.js` 通过。本地 HTTP、Chromium 156 下 `python tests/core_flow.py` 320 与 360px 全部通过，含取消保留、确认回到 1 级、无尽纪录清零、刷新与其他存储项保留。发布 7490b3c 后，GitHub Pages 入口与三个脚本经 curl 比对一致。Chromium 测试进程忽略证书错误，线上独立档 320 和 360px 重开及刷新、360px 核心流程通过。微信真机未测。
 
 ## v0.9.6.1 已发布 · 线上回归通过
 
