@@ -2,15 +2,15 @@
 
 从流浪猫成长为街头猫王。小弟轮流上阵，老大压轴救场。街头找伙伴，带队抢地盘，打赢后让对方头领加入。
 
-[在线试玩](https://lifenghenggit.github.io/MyGame/demo/) · [任务与验证记录](docs/plan.md) · [完整玩法规则](docs/core.md)
+[在线试玩](https://lifenghenggit.github.io/MyGame/demo/?v=990) · [任务与验证记录](docs/plan.md) · [完整玩法规则](docs/core.md)
 
 [新会话交接](docs/handoff.md) · [需求池](docs/backlog.md) · [问题与回归](docs/bugs.md) · [验收用例](docs/demo.md) · [AI 开发规范](AGENTS.md)
 
 ## 开发路线
 
-**当前阶段 · 03 试玩与调优 · v0.9.9 存档保护本地通过，待发布**
+**当前阶段 · 03 试玩与调优 · v0.9.9 已发布**
 
-[1.0 评估](docs/demo-1.0.md)建议下一步用纸箱巷验证美术和收集意愿，保留关卡难度。下一次发布复核存档保护，补做真人试玩与手机实测。
+[1.0 评估](docs/demo-1.0.md)建议下一步用纸箱巷验证美术和收集意愿，保留关卡难度。升级前请关闭旧版标签页。仍需外部试玩和手机实测。
 
 | 阶段 | 状态 | 完成标准 |
 | --- | --- | --- |

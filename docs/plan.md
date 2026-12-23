@@ -2,12 +2,19 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
-## T121–122 · v0.9.9 存档保护本地通过，待发布
+## T123 · v0.9.9 已发布，交接完成
+
+- [游戏提交 5eb8cae](https://github.com/lifenghenggit/MyGame/commit/5eb8cae) 已推送 main。[Pages 部署](https://github.com/lifenghenggit/MyGame/actions/runs/51299706620)成功。
+- 本地 HTTP，Node 24.22.3 规则测试通过。Playwright Chromium 156 运行 `python -B tests/save_guard.py` 320px 四组通过，`python -B tests/core_flow.py` 320/360px 全部通过。另在 320px 验证五种单挑重载、放弃和获胜，满员替换、召回、离线稍后领取和模拟双倍、立威与入侵通过。
+- [线上 v0.9.9](https://lifenghenggit.github.io/MyGame/demo/?v=990) 入口和三个脚本由 curl 与 Chromium 分别逐字节核对一致。环境证书限制下仅测试浏览器忽略证书错误。独立测试档 320px 异常原文、备份失败与重开、双页冲突、无锁比对、旧档兼容、取消和确认重开、刷新通过。360px 核心流程含纸箱巷战斗及结算通过。BUG-04、05 关闭。
+- 已整理[美术会话交接](handoff.md)。阶段 03 保留，下一步先讨论纸箱巷美术样板。外部真人试玩、手机及微信真机未测。
+
+## T121–122 · v0.9.9 存档保护本地通过，发布见 T123
 
 已在 v0.9.8 复现 BUG-04、05，补充 D96–97 / A99–100。环境策略阻止 Chromium 直接访问 file://，改用本地 HTTP 复测。
 
 - `demo/index.html`，Node 24.22.3 运行 `node demo/test.js` 通过。Playwright Chromium 156 运行 `python -B tests/save_guard.py` 320px 通过异常原文保护、取消与备份失败、备份后重开、双页冲突、无锁比对和旧字段兼容。另用 v0.9.8 页面写入等级 9、猫毛 8，同源升级后增加 1 并刷新，保留等级 9 和猫毛 9。
-- `python -B tests/core_flow.py` 320/360px 图鉴织衣、重开、五层与无尽、换序、单挑复盘和核心流程通过。未发布，未测线上、真人及微信真机。
+- `python -B tests/core_flow.py` 320/360px 图鉴织衣、重开、五层与无尽、换序、单挑复盘和核心流程通过。此轮仅本地测试，线上见 T123。
 
 ## T119–120 · v0.9.8 已发布，美术验证建议待确认
 
