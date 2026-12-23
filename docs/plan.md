@@ -2,6 +2,12 @@
 
 [查看开发路线与当前阶段](../README.md#开发路线) · [在线试玩](https://lifenghenggit.github.io/MyGame/demo/)
 
+## T111 · 公共区与街头首屏 v0.9.7 本地通过
+
+本地 HTTP 打开 demo/index.html。按 T110 三种状态复测 320 和 360 × 640 共 24 个首屏，无横向溢出。新档首只街猫下沿 689 → 330px，一键上阵 762 → 524px。地盘首战仍在底栏下方，留到第二批。另验证跨区刷新、地盘页尾不被遮挡。
+Node 规则测试 `node demo/test.js` 和 Playwright Chromium `python tests/core_flow.py` 两种宽度通过，覆盖首屏街猫、章节、设置重开、离线领取与核心流程。未发布，未人工试玩或微信真机验证。
+
+
 ## T110 · 第四轮 UI 评审完成，待确认方案
 
 本地 HTTP 打开 demo/index.html，Playwright + Chromium 以 320、360 × 640 检查三种状态四页共 24 个首屏。无横向溢出，主要操作纵向位置见[评审](ui-review.md)。仅评审，未改界面，未测微信真机。

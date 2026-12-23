@@ -48,34 +48,39 @@ function popup(html){
 }
 function balance(){
   const button=$('#offline')
-  button.disabled=!g.bank
+  button.hidden=button.disabled=!g.bank
+  $('#profile').textContent='阿橘 Lv.'+hero.level
   button.textContent=g.bank?'领取离线收益 · '+offlineTotal()/100+' 小鱼干':'暂无离线收益'
   $('#money').textContent='小鱼干 '+g.fish
 }
 const chapterName=t=>(t.chapter===6?'终章':'第'+(t.chapter+1)+'章')+' · '+t.title
 const prize=t=>t.fish+' 小鱼干'+(t.medal?' ＋「'+t.medal+'」纪念章':'')
+const taskLabels={
+  first:'点街猫，赢下单挑',grow:'升级阿橘',friends:'收服猫小弟',party:'小弟上阵',
+  alley:'满编挑战纸箱巷',work:'派遣闲置小弟',rare:'收服金色中级猫',wear:'装备主角技能',
+  rank:'赢得立威',expand:'占领地盘',old:'占齐老街区',six:'累计占领地盘',
+  crown:'击败初代猫王',solo:'阿橘独战老街三头领'
+}
 function taskGuide(){
   const task=g.missions().find(t=>!t.claimed)
-  const capacity='统治力 '+cats.length+'/'+g.authority().limit
-  if(!task)return row('<b>天下无敌 · 主线已完成</b>'+btn('纪念章 7/7','chapters'))+'<small>'+capacity+'</small>'
-  const hint=task.to==='work'&&!cats.some(g.idle)?'先下阵或收服一只猫，再到地盘派遣':task.hint
-  return row(btn(chapterName(task)+'　'+(task.index+1)+'/'+task.size+' ›','chapters','','chapter')+'<small>'+capacity+'</small>')+
-    row('<div><strong>'+task.name+' · '+task.value+'/'+task.need+'</strong><p>'+hint+'</p></div>'+
-      btn(task.done?'领取':'前往',task.done?'claimTask':'navigate',task.id,task.done?'cta':''))+
-    '<small>奖励 '+prize(task)+'</small>'
+  if(!task)return btn('主线完成 · 纪念章 7/7 ›','chapters','','chapter')
+  const label=task.to==='work'&&!cats.some(g.idle)&&!task.done?
+    '先下阵或收服一只猫':taskLabels[task.id]||task.name
+  return btn(label+' <span>'+task.value+'/'+task.need+' ›</span>','chapters','','chapter')+
+    btn(task.done?'领取 +'+task.fish:'前往',task.done?'claimTask':'navigate',task.id,task.done?'cta':'')
 }
 function chapters(){
   const list=g.missions(), active=list.find(t=>!t.claimed)
   const earned=list.filter(t=>t.claimed&&t.medal).length
   popup(row('<h2>主线 · 纪念章 '+earned+'/'+config.chapters.length+'</h2>'+btn('返回','close'))+
-    '<p>可以自由探索，提前达成也算。按顺序手动领奖，每章最后一项附赠纪念章。</p>'+
+    '<p>统治力 '+cats.length+'/'+g.authority().limit+' · 可以自由探索，提前达成也算。按顺序手动领奖，每章最后一项附赠纪念章。</p>'+
     config.chapters.map(([,medal],i)=>{
       const items=list.filter(t=>t.chapter===i), complete=items.every(t=>t.claimed)
       return '<details '+(i===active?.chapter?'open':'')+'><summary>'+chapterName(items[0])+'　'+
         (complete?'✓ 已领取':items.filter(t=>t.claimed).length+'/'+items.length)+'</summary>'+
         '<p class="preview">'+(complete?'★ 已获得':'☆ 章节纪念章')+' · '+medal+'</p>'+
         items.map(t=>'<div class="entry"><b>'+t.name+'</b> · '+(t.claimed?'已领取':t.done?'已达成':t.value+'/'+t.need)+
-          '<p>'+t.hint+'</p><small>奖励 '+t.fish+' 小鱼干</small>'+
+          '<p>'+t.hint+'</p><small>奖励 '+prize(t)+'</small>'+
           (t===active?btn(t.done?'领取':'前往',t.done?'claimTask':'navigate',t.id,'full cta'):'')+'</div>').join('')+'</details>'
     }).join('')+btn('返回','close','','full'))
 }
@@ -176,9 +181,8 @@ function render(next=page){
   if(page===0||page===2)g.viewHints('area',region)
   balance()
   $('#guide').innerHTML=taskGuide()
-  const floor=g.kingFloor(),count=config.monarchs.length
-  $('#throne').textContent=g.records.kingCleared===count?'♛ 猫王殿 · 无尽纪录 '+g.records.endlessBest:
-    '♛ 猫王殿 · 第 '+floor+'/'+count+' 层 · 最佳伤害 '+(g.records.kingBest[floor]||0)+' / '+config.monarchs[floor-1].hp
+  const count=config.monarchs.length
+  $('#throne').innerHTML='♛ 猫王殿'+(g.records.kingCleared===count?'<small>无尽 '+g.records.endlessBest+'</small>':'')
   $('nav').innerHTML=tabs.map((n,i)=>btn(i===0&&page!==0&&g.records.events.items.length?'街头 ✦':n,'go',i,i===page?'active':'')).join('')
   $('main').innerHTML=[street,roster,territory,growth][page]()
   if(page===3&&!modal.open&&!document.hidden&&!$('details[data-preview="growthLinks"]'))g.viewHints('growth')
@@ -191,12 +195,13 @@ function countdown(now){
   return [Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
 }
 function regionBar(){
-  return row(config.regions.map((name,i)=>{
+  const owned=lands.filter(l=>l.region===region&&l.owned).length
+  return '<details class="district"><summary>'+config.regions[region]+' · '+owned+'/3<small>切换区域</small></summary>'+row(config.regions.map((name,i)=>{
     const area=lands.filter(l=>l.region===i)
     const info=!g.unlocked(i)?'未开放':area.some(l=>l.raid)?'有入侵':
       i>0&&!g.records.seen['area:'+i]?'新开放':area.filter(l=>l.owned).length+'/3'
     return btn(name+'<br>'+info,'region',i,region===i?'dark':'',!g.unlocked(i))
-  }).join(''))+'<small>占齐本区 3 块地盘即可开放下一区，无需立威满级。</small>'
+  }).join(''))+'<small>占齐本区 3 块地盘即可开放下一区，无需立威满级。</small></details>'
 }
 function prizeLabel(kind){
   const {fresh,due}=g.bookHint(kind)
@@ -217,7 +222,7 @@ function eventStrip(){
   const items=g.records.events.items
   const icons={fish:'🐟',box:'📦',mouse:'🐭',market:'🏮'}
   return items.length?'<div class="surprises">'+items.map(e=>btn(icons[e.kind]+' '+config.encounters.types[e.kind][0]+(e.game?' · 继续':'')+' ›','event',e.id)).join('')+'</div>':
-    '<small>街头奇遇 · 每 2～5 分钟出现，最多保留 2 件</small>'
+    ''
 }
 const mini=config.encounters
 function openEvent(id){
@@ -391,9 +396,10 @@ function street(){
   const spots=pool.map((c,i)=>!c?'<div class="walk"><small>空位 · 待刷新</small></div>':'<div class="walk" style="animation-delay:-'+i*.8+'s">'+
     btn(face(c)+'<br>'+c.name+' · '+c.grade+'<small class="badge">'+(g.captureInfo(c,region).direct?'👑 ':'')+c.talent+'</small><small>血 '+c.hp+'　攻 '+c.atk+'</small>','meet',i,c.grade==='中级'?'rare':'')+'</div>')
   spots.splice(2,0,'<div class="walk">'+face(hero)+'<br><b>阿橘 · 我</b><br>Lv.'+hero.level+'</div>')
-  return regionBar()+row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39'+prizeLabel('album'),'album')+traitButton())+'<div id="events">'+eventStrip()+'</div>'+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
+  return regionBar()+'<div id="events">'+eventStrip()+'</div>'+row('<h2>街头寻猫</h2><small><span id="seconds">'+countdown(Date.now())+'</span> 后刷新</small>')+
     (pool.some(c=>c?.grade==='中级')?'<b>★ 稀有中级猫出现！点金色猫查看专长。</b>':'')+
     '<div id="map">'+spots.join('')+'</div>'+
+    row(btn('猫小弟图鉴 · '+Object.keys(g.records.album).length+'/39'+prizeLabel('album'),'album')+traitButton())+
     row('<small>'+(g.firstMediumDue()?'首只中级猫保底中':g.batchesLeft(region)!==null?'中级基础概率 · 每只 '+g.rarePercent()+'%':'首次占地必出中级猫')+'</small>'+btn('▶ 模拟广告刷新','ad'))+
     '<p>'+(g.firstMediumDue()?'首次收服前，每批固定有 1 只中级猫，失败立即换一只。':g.batchesLeft(region)===null?'首次占地前，凑不齐 3 只就免费补普通猫。打赢头领后刷新中级猫！':g.batchesLeft(region)===1?'下批必出 1 只中级猫':'再刷新 '+g.batchesLeft(region)+' 批内必出中级猫')+'</p>'+
     (!g.firstMediumDue()&&g.batchesLeft(region)!==null?'<small>初始 2%，每多一块地盘 +4 个百分点，每 10 级 +2 个百分点，最高 20%。</small>':'')+
@@ -1034,7 +1040,7 @@ document.addEventListener('click',e=>{
   const i=Number(arg), c=cats.find(cat=>cat.id===i), l=lands[i]
   modal.close()
   switch(cmd){
-    case 'tips':return explainTips()
+    case 'tips':$('#preferences').hidePopover();return explainTips()
     case 'locateRaid':
       if(!l?.raid)return render()
       switchRegion(l.region)

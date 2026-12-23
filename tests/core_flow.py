@@ -16,6 +16,32 @@ class QuietHandler(SimpleHTTPRequestHandler):
 def check_reset(browser, url, width):
     page = browser.new_page(viewport={"width": width, "height": 640})
     page.goto(url)
+    assert page.evaluate("""() => {
+        const bottom = document.querySelector("nav").getBoundingClientRect().top
+        return [...document.querySelectorAll("[data-cmd=meet]")].filter(el=>{
+            const r=el.getBoundingClientRect()
+            return r.top>=0 && r.bottom<=bottom &&
+                el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+        }).length>=2
+    }""")
+    expect(page.locator("#offline")).to_be_hidden()
+    page.click("#guide [data-cmd=chapters]")
+    expect(page.locator("dialog")).to_contain_text("纪念章")
+    page.click("dialog [data-cmd=close]")
+    page.click(".district summary")
+    expect(page.locator("[data-cmd=region]").last).to_be_disabled()
+    page.click("[data-cmd=region]")
+    page.click("#settings")
+    page.click("#tips")
+    expect(page.locator("#tipsHelp")).to_be_visible()
+    page.click("dialog [data-cmd=close]")
+    page.evaluate("g.bank={items:{纸箱巷:200},duration:60000};render()")
+    page.click("#offline")
+    page.click("dialog [data-cmd=close]")
+    page.click("#offline")
+    page.click("dialog [data-cmd=claim]")
+    expect(page.locator("#offline")).to_be_hidden()
+    assert page.evaluate("g.fish") == 2
     page.evaluate("""() => {
         hero.level = 7
         g.records.endlessBest = 6001
@@ -24,11 +50,13 @@ def check_reset(browser, url, width):
     }""")
     page.reload()
     assert page.evaluate("hero.level") == 7
+    page.click("#settings")
     page.once("dialog", lambda dialog: dialog.dismiss())
     page.click("#reset")
     assert page.evaluate("hero.level") == 7
     page.reload()
     assert page.evaluate("g.records.endlessBest") == 6001
+    page.click("#settings")
     page.once("dialog", lambda dialog: dialog.accept())
     with page.expect_event("load", timeout=5000):
         page.click("#reset")
